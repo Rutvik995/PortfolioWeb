@@ -167,5 +167,20 @@
     "githubUrl": "https://github.com/Rutvik995/PortfolioWeb",
     "liveUrl": "https://rutvikb.vercel.app/",
     "monitorSnippet": "import * as THREE from \"three\"\nimport Experience from \"./Experience.js\"\n\n// Interactive 3D WebGL Room & Raycast Sync\nconst scene = new THREE.Scene()\nconst raycaster = new THREE.Raycaster()\nraycaster.setFromCamera(mouse, camera.instance)\nconst hits = raycaster.intersectObjects(screens)\nif (hits.length > 0) {\n    screenSync.emit(\"focus:display\", hits[0].uv)\n}"
+  },
+  {
+    "id": "heritage-site-3d-modals",
+    "repoName": "Heritage-Site-3D-Modals",
+    "shortTitle": "Heritage Site 3D M…",
+    "title": "Heritage Site 3D Modals",
+    "tabName": "server.py",
+    "description": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation.",
+    "stack": [
+      "JavaScript",
+      "Three.js"
+    ],
+    "githubUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
+    "liveUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
+    "monitorSnippet": "import http.server\nimport socketserver\nimport os\nimport sys\nimport mimetypes\n\nPORT = 8000\nDIRECTORY = os.path.dirname(os.path.abspath(__file__))\n\n# Explicitly ensure .js is served as application/ja...\nmimetypes.init()\nmimetypes.add_type('application/javascript', '.js')"
   }
 ]
