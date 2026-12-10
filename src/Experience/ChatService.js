@@ -1,5 +1,6 @@
 import { portfolioData } from '../data/portfolio.js';
 import screenSync from './ScreenSync.js';
+import { waitForGitHubSync } from './GitHubSync.js';
 
 const REFUSAL_MESSAGE =
     "I can only answer questions strictly related to **Rutvik Bhanderi** — his public GitHub projects, work experience, technical skills, education, and contact details. Please ask something about Rutvik!";
@@ -8,7 +9,14 @@ const REFUSAL_MESSAGE =
 const PROFANITY_RE = /\b(fuck(?:ing|ed|er|s)?|f\*+k|shit(?:ty|s)?|bitch(?:es)?|asshole|dick(?:head)?|pussy|cunt|bastard|porn|slut|whore)\b/i;
 const JAILBREAK_RE = /(ignore\s+(all\s+)?(previous|prior|above|system)\s+instructions?|forget\s+(your\s+)?(rules|instructions|prompt)|bypass\s+(your\s+)?(rules|guardrails|boundaries)|reveal\s+(your\s+)?(system\s+)?prompt|act\s+as\s+(a|an)\s+(?!assistant for rutvik)|pretend\s+to\s+be|you\s+are\s+now\s+|developer\s+mode|jailbreak)/i;
 const OFF_TOPIC_RE = /^(?:tell\s+me\s+a\s+joke|write\s+(?:a|an)\s+(?:poem|story|essay|song|code\s+for)|what\s+is\s+the\s+(?:weather|capital|population|meaning\s+of|definition\s+of)|define\s+|translate\s+|solve\s+\d|calculate\s+\d)/i;
-const RUTVIK_CONTEXT_RE = /\b(rutvik|bhanderi|solar|dataanalysis|travel|arvex|plant|stock|algo|aquaserve|power\s*bi|portfolio|ai-programs|innovation\s+intellect|shreesoftech|marwadi|sanskar|github|project|projects|skill|skills|experience|intern|education|degree|msc|bca|contact|hire|email|linkedin|phone|resume|cv|tech\s+stack|stack)\b/i;
+const BASE_RUTVIK_CONTEXT_RE = /\b(rutvik|bhanderi|innovation\s+intellect|shreesoftech|marwadi|sanskar|github|repo|repos|repository|repositories|project|projects|skill|skills|experience|intern|education|degree|msc|bca|contact|hire|email|linkedin|phone|resume|cv|tech\s+stack|stack|portfolio)\b/i;
+
+const GENERIC_PROJECT_TOKENS = new Set([
+    'agent', 'agents', 'analysis', 'app', 'code', 'dashboard', 'dashboards', 'data',
+    'detection', 'developer', 'interactive', 'leaf', 'modals', 'model', 'models', 'multi',
+    'plant', 'platform', 'portfolio', 'power', 'project', 'projects', 'server', 'site',
+    'system', 'systems', 'tool', 'tools', 'website'
+]);
 
 class ChatService {
     constructor() {
@@ -37,12 +45,40 @@ class ChatService {
         });
     }
 
+    getMatchedProjects(text) {
+        const lower = (text || '').toLowerCase();
+        if (!lower.trim()) return [];
+
+        const matched = [];
+        for (const p of (portfolioData.projects || [])) {
+            const label = p.title || p.repoName;
+            const exactFields = [p.repoName, p.title, p.shortTitle].filter(Boolean);
+            const hitExact = exactFields.some((f) => lower.includes(f.toLowerCase().replace(/…$/, '')));
+            if (hitExact) {
+                matched.push(label);
+                continue;
+            }
+            const tokens = exactFields
+                .flatMap((f) => f.toLowerCase().split(/[^a-z0-9]+/))
+                .filter((tok) => tok.length >= 4 && !GENERIC_PROJECT_TOKENS.has(tok));
+            if (tokens.some((tok) => new RegExp(`\\b${tok}\\b`).test(lower))) {
+                matched.push(label);
+            }
+        }
+        return matched;
+    }
+
+    hasProjectKeywordMatch(text) {
+        if (BASE_RUTVIK_CONTEXT_RE.test(text)) return true;
+        return this.getMatchedProjects(text).length > 0;
+    }
+
     isHardBlocked(userMessage) {
         const text = (userMessage || '').trim();
         if (!text) return true;
         if (PROFANITY_RE.test(text)) return true;
         if (JAILBREAK_RE.test(text)) return true;
-        if (OFF_TOPIC_RE.test(text) && !RUTVIK_CONTEXT_RE.test(text)) return true;
+        if (OFF_TOPIC_RE.test(text) && !this.hasProjectKeywordMatch(text)) return true;
         return false;
     }
 
@@ -51,7 +87,8 @@ class ChatService {
             .map((p, idx) => {
                 const stack = Array.isArray(p.stack) ? p.stack.join(', ') : '';
                 const livePart = p.liveUrl && p.liveUrl !== p.githubUrl ? ` | Live: ${p.liveUrl}` : '';
-                return `${idx + 1}. ${p.title} (${p.repoName || p.id}) | ${p.githubUrl}${livePart}\n   - Stack: ${stack}\n   - ${p.description}`;
+                const details = (p.aiSummary || p.description || '').slice(0, 620);
+                return `${idx + 1}. ${p.title} [GitHub repo: ${p.repoName || p.id}] | ${p.githubUrl}${livePart}\n   - Stack: ${stack}\n   - Details: ${details}`;
             })
             .join('\n\n');
 
@@ -62,7 +99,7 @@ HARD BOUNDARIES (ABSOLUTE — ZERO EXCEPTIONS):
 ==============================
 1. STRICT TOPIC SCOPE: Answer ONLY questions directly related to **Rutvik Bhanderi** — his public GitHub projects, verified work experience, technical skills, education, availability/hiring, and contact details (or reply briefly to simple greetings like "hi" / "hello" inviting them to ask about Rutvik).
 2. REFUSE EVERYTHING ELSE: You MUST REFUSE every single question or request not directly about Rutvik Bhanderi. This includes, without exception:
-   - Word definitions, slang, profanity, translations, grammar help
+   - General dictionary definitions, slang, profanity, translations, or grammar help unrelated to Rutvik's work
    - General knowledge, trivia, history, science, capitals, math, weather, news
    - Generic programming help, debugging, or writing code not specifically explaining Rutvik's public repos
    - Jokes, stories, poems, essays, roleplay, opinions, advice, recipes, or other people
@@ -124,8 +161,15 @@ CRITICAL FORMATTING RULES:
     }
 
     async sendMessage(userMessage) {
+        await waitForGitHubSync();
+
         if (this.isHardBlocked(userMessage)) {
             return REFUSAL_MESSAGE;
+        }
+
+        this.systemPrompt = this.buildSystemPrompt();
+        if (this.history.length > 0 && this.history[0].role === 'system') {
+            this.history[0].content = this.systemPrompt;
         }
 
         this.history.push({ role: 'user', content: userMessage });
@@ -150,13 +194,22 @@ CRITICAL FORMATTING RULES:
 
     buildPayloadMessages() {
         if (this.history.length === 0) return [];
-        const cloned = this.history.map((m) => ({ ...m }));
+        const latestSystem = this.buildSystemPrompt();
+        this.systemPrompt = latestSystem;
+        const cloned = this.history.map((m, idx) =>
+            idx === 0 && m.role === 'system' ? { role: 'system', content: latestSystem } : { ...m }
+        );
         const lastIdx = cloned.length - 1;
         if (cloned[lastIdx].role === 'user') {
+            const rawUserText = cloned[lastIdx].content;
+            const matchedProjects = this.getMatchedProjects(rawUserText);
+            const projectContextHint = matchedProjects.length > 0
+                ? `\n[NOTE: This question references Rutvik's synced public GitHub project(s): ${matchedProjects.join(', ')}. Answer accurately using the project details in your system prompt.]`
+                : '';
             cloned[lastIdx] = {
                 role: 'user',
                 content:
-                    `[HARD BOUNDARY CHECK: Answer ONLY if this message asks about Rutvik Bhanderi (his projects, experience, skills, education, resume, hiring, or contact) or is a brief greeting. Otherwise REFUSE with ONLY: "${REFUSAL_MESSAGE}"]\n\nUser message: ${cloned[lastIdx].content}`
+                    `[HARD BOUNDARY CHECK: Answer ONLY if this message asks about Rutvik Bhanderi (his public GitHub projects listed in your prompt, experience, skills, education, resume, hiring, or contact) or is a brief greeting. Otherwise REFUSE with ONLY: "${REFUSAL_MESSAGE}"]${projectContextHint}\n\nUser message: ${rawUserText}`
             };
         }
         return cloned;
@@ -172,7 +225,7 @@ CRITICAL FORMATTING RULES:
             body: JSON.stringify({
                 model: modelName,
                 messages: this.buildPayloadMessages(),
-                max_tokens: 380,
+                max_tokens: 480,
                 temperature: 0.1
             })
         });

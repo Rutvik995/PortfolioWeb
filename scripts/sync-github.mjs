@@ -2,6 +2,7 @@ import https from 'node:https'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractReadmeDetails, extractStackFromReadme, humanizeRepoTitle } from '../src/utils/readmeParser.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
@@ -16,11 +17,11 @@ const PRIORITY_ORDER = {
     'Solar-Power-Plant-Analysis': 1,
     'DataAnalysis_Multi-Agentic-System': 2,
     'Travel_AI_Agent': 3,
-    'Plant-Leaf-Disease-Detection': 4,
-    'STOCK-ALGO': 5,
-    'Aquaserve': 6,
-    'Power-BI-Dashboards': 7,
-    'AI-PROGRAMS': 8,
+    'Heritage-Site-3D-Modals': 4,
+    'Plant-Leaf-Disease-Detection': 5,
+    'STOCK-ALGO': 6,
+    'Aquaserve': 7,
+    'Power-BI-Dashboards': 8,
     'PortfolioWeb': 9
 }
 
@@ -34,6 +35,8 @@ const CURATED_META = {
         tabName: 'graph.py',
         description:
             'Enterprise operational intelligence and conversational analytics platform for commercial solar PV facilities, pairing a React 18 dashboard with a deterministic LangGraph multi-agent copilot, FastAPI backend, PostgreSQL store, and 276 passing tests.',
+        aiSummary:
+            'Enterprise operational intelligence and conversational analytics platform for commercial solar PV facilities. Pairs a React 18 dashboard (Vite, TailwindCSS) with a deterministic LangGraph StateGraph multi-agent copilot (supervisor, SQL orchestrator, diagnostic, predictive, and synthesis agents), FastAPI SSE streaming endpoints, PostgreSQL telemetry store, and an automated grounding validator backed by 276 passing tests.',
         stack: ['Python', 'LangGraph', 'FastAPI', 'PostgreSQL', 'React 18', 'TailwindCSS'],
         monitorSnippet: `from langgraph.graph import StateGraph, END
 from backend.schemas import AgentState
@@ -58,6 +61,8 @@ solar_graph = g.compile()`
         tabName: 'app.py',
         description:
             'Autonomous multi-agent SQL and visualization pipeline built with PydanticAI, LangChain, DeepAgents, and PostgreSQL (asyncpg). Converts natural-language requests into validated SQL queries, generates interactive Plotly charts, and asks clarifying follow-up questions when requirements are ambiguous.',
+        aiSummary:
+            'Autonomous multi-agent Text-to-SQL and visualization system using PydanticAI, LangChain, DeepAgents, Groq Llama-3.3-70B, and PostgreSQL (asyncpg). Translates natural-language questions into read-only SELECT SQL queries, generates interactive Plotly Express visualizations, and pauses via a human-interface clarification agent whenever user requirements are ambiguous.',
         stack: ['Python', 'PydanticAI', 'LangChain', 'DeepAgents', 'PostgreSQL', 'Plotly'],
         monitorSnippet: `from pydantic_ai import Agent
 from langchain_core.tools import tool
@@ -84,6 +89,8 @@ manager = create_deep_agent(model=manager_llm,
         tabName: 'travel_agent.py',
         description:
             'Multi-agent AI travel planning assistant powered by LangGraph and CrewAI with Serper live web search tools, OpenRouter LLM routing, persistent thread memory, and a dark glassmorphism Flask chat interface for customized day-by-day itineraries.',
+        aiSummary:
+            'ARVEX multi-agent AI travel planning assistant built with LangGraph, CrewAI, Serper real-time web search tools, OpenRouter LLM routing, LangGraph MemorySaver thread persistence, and a dark glassmorphism Flask web interface that creates customized day-by-day travel itineraries.',
         stack: ['Python', 'LangGraph', 'CrewAI', 'Flask', 'OpenRouter', 'Serper API'],
         monitorSnippet: `from flask import Flask, request, jsonify
 from langgraph.graph import StateGraph, END
@@ -105,6 +112,8 @@ def plan_itinerary():
         tabName: 'plant_app.py',
         description:
             'Real-time AI web application diagnosing crop leaf diseases across 39 PlantVillage categories using a MobileNetV2 CNN (97.42% test accuracy) served via Flask, returning top-5 probabilities with organic and chemical treatment advice.',
+        aiSummary:
+            'AI-powered web application for crop leaf disease diagnosis built with TensorFlow/Keras (MobileNetV2, ~2.3M parameters, 97.42% benchmark test accuracy on PlantVillage across 39 plant/disease classes, ~14-25ms CPU latency) and Flask. Returns top-5 class probability distributions along with symptoms, organic remedies, and chemical treatments.',
         stack: ['Python', 'TensorFlow', 'Keras', 'MobileNetV2', 'Flask', 'NumPy'],
         monitorSnippet: `import tensorflow as tf
 import numpy as np
@@ -127,6 +136,8 @@ def predict_leaf_disease(img_tensor):
         tabName: 'stock_algo.py',
         description:
             'Algorithmic trading and NIFTY 100 strategy backtesting platform built with Python, Pandas, TensorFlow, Scikit-Learn, and Plotly/Dash, computing SMA/EMA, RSI, MACD, Bollinger Bands, Sharpe Ratio, and cumulative returns.',
+        aiSummary:
+            'Algorithmic trading and NIFTY 100 strategy backtesting platform built in Python using yfinance, Pandas, NumPy, TensorFlow, Scikit-Learn, Dash, and Plotly. Computes technical indicators (SMA/EMA, RSI, MACD, Bollinger Bands), evaluates custom trading signals on historical stock data, and reports Sharpe Ratio, Maximum Drawdown, and cumulative returns.',
         stack: ['Python', 'Pandas', 'TensorFlow', 'Scikit-Learn', 'Plotly', 'Dash'],
         monitorSnippet: `import yfinance as yf
 import pandas as pd
@@ -148,6 +159,8 @@ sharpe = (returns.mean() / returns.std()) * (252 ** 0.5)`
         tabName: 'AquaserveApp.kt',
         description:
             'Native Android application built with Kotlin and Jetpack Compose paired with a Node.js backend for three-panel multi-tenant water delivery logistics, live order status tracking, and payment history.',
+        aiSummary:
+            'Full-stack native Android application engineered in Kotlin (Jetpack Compose UI) paired with a Node.js backend server to manage multi-role water delivery logistics, live order status tracking, customer ordering workflows, active delivery schedules, and payment history.',
         stack: ['Kotlin', 'Android SDK', 'Jetpack Compose', 'Node.js', 'REST APIs', 'Gradle'],
         monitorSnippet: `// Aquaserve Native Android Logistics Client
 class DeliveryOrderRepository(
@@ -169,6 +182,8 @@ class DeliveryOrderRepository(
         tabName: 'analytics.dax',
         description:
             'Collection of interactive Power BI and DAX business intelligence workbooks including Aquaserve Dashboard, Nike Sales Dashboard, and executive KPI performance reporting.',
+        aiSummary:
+            'Interactive Power BI (.pbix) business intelligence and DAX dashboards including the Aquaserve Dashboard, Nike Sales Dashboard, Sample Data Dashboard, and Portfolio KPI analytics models for sales tracking and visualization.',
         stack: ['Power BI', 'DAX', 'KPI Tracking', 'Sales Analytics', 'Data Visualization'],
         monitorSnippet: `-- Power BI DAX Executive Sales & KPI Model
 Total Revenue = SUM(Sales[NetAmount])
@@ -182,27 +197,6 @@ YoY Growth % =
 Avg Order Value =
     DIVIDE([Total Revenue], DISTINCTCOUNT(Sales[OrderId]))`
     },
-    'AI-PROGRAMS': {
-        id: 'ai-programs',
-        shortTitle: 'AI Programs',
-        title: 'AI-PROGRAMS — Classical Search & Expert Systems',
-        tabName: '8_puzzle.py',
-        description:
-            'Python implementations of classic Artificial Intelligence algorithms covering 8-Puzzle heuristic search, N-Queens backtracking, Travelling Salesperson optimization, Water Jug search, game AI, and rule-based expert systems.',
-        stack: ['Python', 'Heuristic Search', 'Backtracking', 'Game AI', 'Expert Systems'],
-        monitorSnippet: `# Classical State-Space Search & Heuristics
-def solve_8_puzzle(start, goal):
-    frontier = [(manhattan(start, goal), 0, start)]
-    visited = set()
-    while frontier:
-        _, cost, state = heapq.heappop(frontier)
-        if state == goal:
-            return cost
-        visited.add(state)
-        for nxt in expand_moves(state):
-            if nxt not in visited:
-                heapq.heappush(frontier, (cost + 1, nxt))`
-    },
     'PortfolioWeb': {
         id: 'portfolio-web',
         shortTitle: '3D Portfolio',
@@ -210,6 +204,8 @@ def solve_8_puzzle(start, goal):
         tabName: 'Experience.js',
         description:
             'Interactive 3D WebGL developer room built with Three.js, custom GLSL baked lighting shaders, live raycast screen synchronization, Smart TV music visualizer, and an interactive in-room 3D MacBook AI assistant.',
+        aiSummary:
+            'This interactive 3D WebGL developer room portfolio built with Three.js, custom GLSL baked day/night shaders, Web Audio API Smart TV music player visualizer, 3D PC code execution screen, and the live Rutvik AI assistant running inside the 3D MacBook.',
         stack: ['Three.js', 'WebGL', 'GLSL', 'GSAP', 'JavaScript', 'Groq AI'],
         monitorSnippet: `import * as THREE from "three"
 import Experience from "./Experience.js"
@@ -224,13 +220,6 @@ if (hits.length > 0) {
 }`
     }
 }
-
-const KNOWN_TECH = [
-    'LangGraph', 'LangChain', 'CrewAI', 'PydanticAI', 'FastAPI', 'Flask', 'Django',
-    'PostgreSQL', 'MongoDB', 'Redis', 'Docker', 'TensorFlow', 'PyTorch', 'Keras',
-    'Scikit-Learn', 'Pandas', 'NumPy', 'Plotly', 'React', 'Next.js', 'TypeScript',
-    'TailwindCSS', 'Three.js', 'Kotlin', 'Android', 'Node.js', 'Power BI', 'DAX'
-]
 
 function githubGet(apiPath) {
     const url = apiPath.startsWith('http') ? apiPath : `https://api.github.com${apiPath}`
@@ -260,47 +249,6 @@ function githubGet(apiPath) {
     })
 }
 
-function cleanReadmeParagraph(markdown) {
-    if (!markdown) return ''
-    const lines = markdown
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<[^>]+>/g, ' ')
-        .split('\n')
-
-    const candidates = []
-    let current = []
-    for (const raw of lines) {
-        const line = raw.trim()
-        if (!line) {
-            if (current.length) {
-                candidates.push(current.join(' '))
-                current = []
-            }
-            continue
-        }
-        if (
-            line.startsWith('#') ||
-            line.startsWith('![') ||
-            line.startsWith('[![') ||
-            line.startsWith('```') ||
-            line.startsWith('---') ||
-            line.startsWith('|') ||
-            /^[-*]\s+/.test(line)
-        ) {
-            continue
-        }
-        current.push(
-            line
-                .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-                .replace(/[*_`~]/g, '')
-                .replace(/\s+/g, ' ')
-        )
-    }
-    if (current.length) candidates.push(current.join(' '))
-    const best = candidates.find((c) => c.length > 35) || candidates[0] || ''
-    return best.slice(0, 260)
-}
-
 function formatSnippetForMonitor(rawCode, repoName) {
     const lines = (rawCode || '')
         .split('\n')
@@ -313,12 +261,6 @@ function formatSnippetForMonitor(rawCode, repoName) {
         return `# ${repoName} (Public GitHub Repository)\nprint("Synced from github.com/${GITHUB_USER}/${repoName}")`
     }
     return lines.join('\n')
-}
-
-function humanizeRepoTitle(name) {
-    return name
-        .replace(/[-_]+/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 async function buildAutoProject(repo) {
@@ -361,32 +303,26 @@ async function buildAutoProject(repo) {
         monitorSnippet = formatSnippetForMonitor('', repo.name)
     }
 
+    const fallbackTitle = humanizeRepoTitle(repo.name)
+    const readmeInfo = extractReadmeDetails(readmeText, fallbackTitle)
+
     const description =
         (repo.description && repo.description.trim()) ||
-        cleanReadmeParagraph(readmeText) ||
+        readmeInfo.description ||
         `Public ${repo.language || 'software'} project hosted on GitHub.`
 
-    const stackSet = new Set()
-    if (repo.language) stackSet.add(repo.language)
-    ;(repo.topics || []).forEach((t) => stackSet.add(t))
-    if (readmeText) {
-        KNOWN_TECH.forEach((tech) => {
-            if (new RegExp(`\\b${tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(readmeText)) {
-                stackSet.add(tech)
-            }
-        })
-    }
-    const stack = Array.from(stackSet).slice(0, 6)
-    if (stack.length === 0) stack.push('GitHub')
+    const aiSummary = readmeInfo.aiSummary || description
+    const stack = extractStackFromReadme(readmeText, repo.language, repo.topics)
 
-    const cleanTitle = humanizeRepoTitle(repo.name)
+    const cleanTitle = readmeInfo.title || fallbackTitle
     return {
         id: repo.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         repoName: repo.name,
-        shortTitle: cleanTitle.length > 20 ? cleanTitle.slice(0, 18).trim() + '…' : cleanTitle,
+        shortTitle: fallbackTitle.length > 20 ? fallbackTitle.slice(0, 18).trim() + '…' : fallbackTitle,
         title: cleanTitle,
         tabName,
         description,
+        aiSummary,
         stack,
         githubUrl: repo.html_url,
         liveUrl: repo.homepage && repo.homepage.trim() ? repo.homepage.trim() : repo.html_url,
@@ -423,6 +359,7 @@ async function main() {
                 title: curated.title,
                 tabName: curated.tabName,
                 description: curated.description,
+                aiSummary: curated.aiSummary || curated.description,
                 stack: curated.stack,
                 githubUrl: repo.html_url,
                 liveUrl: repo.homepage && repo.homepage.trim() ? repo.homepage.trim() : repo.html_url,

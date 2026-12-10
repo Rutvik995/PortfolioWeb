@@ -6,6 +6,7 @@
     "title": "Solar Power Plant Analysis Platform",
     "tabName": "graph.py",
     "description": "Enterprise operational intelligence and conversational analytics platform for commercial solar PV facilities, pairing a React 18 dashboard with a deterministic LangGraph multi-agent copilot, FastAPI backend, PostgreSQL store, and 276 passing tests.",
+    "aiSummary": "Enterprise operational intelligence and conversational analytics platform for commercial solar PV facilities. Pairs a React 18 dashboard (Vite, TailwindCSS) with a deterministic LangGraph StateGraph multi-agent copilot (supervisor, SQL orchestrator, diagnostic, predictive, and synthesis agents), FastAPI SSE streaming endpoints, PostgreSQL telemetry store, and an automated grounding validator backed by 276 passing tests.",
     "stack": [
       "Python",
       "LangGraph",
@@ -25,6 +26,7 @@
     "title": "Multi-Agent Data Analysis & Visualization System",
     "tabName": "app.py",
     "description": "Autonomous multi-agent SQL and visualization pipeline built with PydanticAI, LangChain, DeepAgents, and PostgreSQL (asyncpg). Converts natural-language requests into validated SQL queries, generates interactive Plotly charts, and asks clarifying follow-up questions when requirements are ambiguous.",
+    "aiSummary": "Autonomous multi-agent Text-to-SQL and visualization system using PydanticAI, LangChain, DeepAgents, Groq Llama-3.3-70B, and PostgreSQL (asyncpg). Translates natural-language questions into read-only SELECT SQL queries, generates interactive Plotly Express visualizations, and pauses via a human-interface clarification agent whenever user requirements are ambiguous.",
     "stack": [
       "Python",
       "PydanticAI",
@@ -44,6 +46,7 @@
     "title": "ARVEX — Multi-Agent AI Travel Planner",
     "tabName": "travel_agent.py",
     "description": "Multi-agent AI travel planning assistant powered by LangGraph and CrewAI with Serper live web search tools, OpenRouter LLM routing, persistent thread memory, and a dark glassmorphism Flask chat interface for customized day-by-day itineraries.",
+    "aiSummary": "ARVEX multi-agent AI travel planning assistant built with LangGraph, CrewAI, Serper real-time web search tools, OpenRouter LLM routing, LangGraph MemorySaver thread persistence, and a dark glassmorphism Flask web interface that creates customized day-by-day travel itineraries.",
     "stack": [
       "Python",
       "LangGraph",
@@ -57,12 +60,33 @@
     "monitorSnippet": "from flask import Flask, request, jsonify\nfrom langgraph.graph import StateGraph, END\nfrom crewai import Crew, Agent, Task\n\n# ARVEX LangGraph + CrewAI Travel Planner\n@flask_app.route(\"/chat\", methods=[\"POST\"])\ndef plan_itinerary():\n    user_msg = request.json.get(\"message\", \"\")\n    config = {\"configurable\": {\"thread_id\": thread_id}}\n    res = graph.invoke({\"messages\": [user_msg]}, config)\n    reply = res[\"messages\"][-1].content\n    return jsonify({\"reply\": reply.strip()})"
   },
   {
+    "id": "heritage-site-3d-modals",
+    "repoName": "Heritage-Site-3D-Modals",
+    "shortTitle": "Heritage Site 3D M…",
+    "title": "Heritage Site 3D Models (pastIQ)",
+    "tabName": "server.py",
+    "description": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation.",
+    "aiSummary": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation. Instead of shipping multi-megabyte scanned meshes, every monument is constructed mathematically in JavaScript using Three.js (r160) primitives, custom surface shaders, and tiled CC0 stone textures—keeping individual monument modules lightweight and fast to load in any modern browser. Highlights: 101 Procedural 3D Monuments (js/monuments/); Photorealistic Surface & Atmospher",
+    "stack": [
+      "JavaScript",
+      "Three.js",
+      "WebGL",
+      "HTML5",
+      "CSS3",
+      "Groq"
+    ],
+    "githubUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
+    "liveUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
+    "monitorSnippet": "import http.server\nimport socketserver\nimport os\nimport sys\nimport mimetypes\n\nPORT = 8000\nDIRECTORY = os.path.dirname(os.path.abspath(__file__))\n\n# Explicitly ensure .js is served as application/ja...\nmimetypes.init()\nmimetypes.add_type('application/javascript', '.js')"
+  },
+  {
     "id": "plant-disease-detection",
     "repoName": "Plant-Leaf-Disease-Detection",
     "shortTitle": "Plant Disease AI",
     "title": "Plant Leaf Disease Detection System",
     "tabName": "plant_app.py",
     "description": "Real-time AI web application diagnosing crop leaf diseases across 39 PlantVillage categories using a MobileNetV2 CNN (97.42% test accuracy) served via Flask, returning top-5 probabilities with organic and chemical treatment advice.",
+    "aiSummary": "AI-powered web application for crop leaf disease diagnosis built with TensorFlow/Keras (MobileNetV2, ~2.3M parameters, 97.42% benchmark test accuracy on PlantVillage across 39 plant/disease classes, ~14-25ms CPU latency) and Flask. Returns top-5 class probability distributions along with symptoms, organic remedies, and chemical treatments.",
     "stack": [
       "Python",
       "TensorFlow",
@@ -82,6 +106,7 @@
     "title": "STOCK-ALGO — Market Strategy & Backtesting",
     "tabName": "stock_algo.py",
     "description": "Algorithmic trading and NIFTY 100 strategy backtesting platform built with Python, Pandas, TensorFlow, Scikit-Learn, and Plotly/Dash, computing SMA/EMA, RSI, MACD, Bollinger Bands, Sharpe Ratio, and cumulative returns.",
+    "aiSummary": "Algorithmic trading and NIFTY 100 strategy backtesting platform built in Python using yfinance, Pandas, NumPy, TensorFlow, Scikit-Learn, Dash, and Plotly. Computes technical indicators (SMA/EMA, RSI, MACD, Bollinger Bands), evaluates custom trading signals on historical stock data, and reports Sharpe Ratio, Maximum Drawdown, and cumulative returns.",
     "stack": [
       "Python",
       "Pandas",
@@ -101,6 +126,7 @@
     "title": "Aquaserve — Water Delivery Android App",
     "tabName": "AquaserveApp.kt",
     "description": "Native Android application built with Kotlin and Jetpack Compose paired with a Node.js backend for three-panel multi-tenant water delivery logistics, live order status tracking, and payment history.",
+    "aiSummary": "Full-stack native Android application engineered in Kotlin (Jetpack Compose UI) paired with a Node.js backend server to manage multi-role water delivery logistics, live order status tracking, customer ordering workflows, active delivery schedules, and payment history.",
     "stack": [
       "Kotlin",
       "Android SDK",
@@ -120,6 +146,7 @@
     "title": "Power BI Dashboards & KPI Analytics",
     "tabName": "analytics.dax",
     "description": "Collection of interactive Power BI and DAX business intelligence workbooks including Aquaserve Dashboard, Nike Sales Dashboard, and executive KPI performance reporting.",
+    "aiSummary": "Interactive Power BI (.pbix) business intelligence and DAX dashboards including the Aquaserve Dashboard, Nike Sales Dashboard, Sample Data Dashboard, and Portfolio KPI analytics models for sales tracking and visualization.",
     "stack": [
       "Power BI",
       "DAX",
@@ -132,30 +159,13 @@
     "monitorSnippet": "-- Power BI DAX Executive Sales & KPI Model\nTotal Revenue = SUM(Sales[NetAmount])\n\nYoY Growth % =\n    VAR PrevYear = CALCULATE([Total Revenue],\n        SAMEPERIODLASTYEAR(Calendar[Date]))\n    RETURN\n        DIVIDE([Total Revenue] - PrevYear, PrevYear, 0)\n\nAvg Order Value =\n    DIVIDE([Total Revenue], DISTINCTCOUNT(Sales[OrderId]))"
   },
   {
-    "id": "ai-programs",
-    "repoName": "AI-PROGRAMS",
-    "shortTitle": "AI Programs",
-    "title": "AI-PROGRAMS — Classical Search & Expert Systems",
-    "tabName": "8_puzzle.py",
-    "description": "Python implementations of classic Artificial Intelligence algorithms covering 8-Puzzle heuristic search, N-Queens backtracking, Travelling Salesperson optimization, Water Jug search, game AI, and rule-based expert systems.",
-    "stack": [
-      "Python",
-      "Heuristic Search",
-      "Backtracking",
-      "Game AI",
-      "Expert Systems"
-    ],
-    "githubUrl": "https://github.com/Rutvik995/AI-PROGRAMS",
-    "liveUrl": "https://github.com/Rutvik995/AI-PROGRAMS",
-    "monitorSnippet": "# Classical State-Space Search & Heuristics\ndef solve_8_puzzle(start, goal):\n    frontier = [(manhattan(start, goal), 0, start)]\n    visited = set()\n    while frontier:\n        _, cost, state = heapq.heappop(frontier)\n        if state == goal:\n            return cost\n        visited.add(state)\n        for nxt in expand_moves(state):\n            if nxt not in visited:\n                heapq.heappush(frontier, (cost + 1, nxt))"
-  },
-  {
     "id": "portfolio-web",
     "repoName": "PortfolioWeb",
     "shortTitle": "3D Portfolio",
     "title": "PortfolioWeb — Interactive 3D Developer Room",
     "tabName": "Experience.js",
     "description": "Interactive 3D WebGL developer room built with Three.js, custom GLSL baked lighting shaders, live raycast screen synchronization, Smart TV music visualizer, and an interactive in-room 3D MacBook AI assistant.",
+    "aiSummary": "This interactive 3D WebGL developer room portfolio built with Three.js, custom GLSL baked day/night shaders, Web Audio API Smart TV music player visualizer, 3D PC code execution screen, and the live Rutvik AI assistant running inside the 3D MacBook.",
     "stack": [
       "Three.js",
       "WebGL",
@@ -167,20 +177,5 @@
     "githubUrl": "https://github.com/Rutvik995/PortfolioWeb",
     "liveUrl": "https://rutvikb.vercel.app/",
     "monitorSnippet": "import * as THREE from \"three\"\nimport Experience from \"./Experience.js\"\n\n// Interactive 3D WebGL Room & Raycast Sync\nconst scene = new THREE.Scene()\nconst raycaster = new THREE.Raycaster()\nraycaster.setFromCamera(mouse, camera.instance)\nconst hits = raycaster.intersectObjects(screens)\nif (hits.length > 0) {\n    screenSync.emit(\"focus:display\", hits[0].uv)\n}"
-  },
-  {
-    "id": "heritage-site-3d-modals",
-    "repoName": "Heritage-Site-3D-Modals",
-    "shortTitle": "Heritage Site 3D M…",
-    "title": "Heritage Site 3D Modals",
-    "tabName": "server.py",
-    "description": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation.",
-    "stack": [
-      "JavaScript",
-      "Three.js"
-    ],
-    "githubUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
-    "liveUrl": "https://github.com/Rutvik995/Heritage-Site-3D-Modals",
-    "monitorSnippet": "import http.server\nimport socketserver\nimport os\nimport sys\nimport mimetypes\n\nPORT = 8000\nDIRECTORY = os.path.dirname(os.path.abspath(__file__))\n\n# Explicitly ensure .js is served as application/ja...\nmimetypes.init()\nmimetypes.add_type('application/javascript', '.js')"
   }
 ]
