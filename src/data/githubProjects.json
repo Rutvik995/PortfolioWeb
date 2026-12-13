@@ -177,5 +177,23 @@
     "githubUrl": "https://github.com/Rutvik995/PortfolioWeb",
     "liveUrl": "https://rutvikb.vercel.app/",
     "monitorSnippet": "import * as THREE from \"three\"\nimport Experience from \"./Experience.js\"\n\n// Interactive 3D WebGL Room & Raycast Sync\nconst scene = new THREE.Scene()\nconst raycaster = new THREE.Raycaster()\nraycaster.setFromCamera(mouse, camera.instance)\nconst hits = raycaster.intersectObjects(screens)\nif (hits.length > 0) {\n    screenSync.emit(\"focus:display\", hits[0].uv)\n}"
+  },
+  {
+    "id": "ai-based-accounting-system",
+    "repoName": "AI-Based-Accounting-System",
+    "shortTitle": "AI Based Accountin…",
+    "title": "AI Accounting Assistant",
+    "tabName": "app.py",
+    "description": "Agentic AI accounting system that classifies invoices, cheques, bank statements, and spreadsheets into verified double-entry ledger entries.",
+    "aiSummary": "An agentic AI pipeline that classifies uploaded financial documents (invoices, receipts, cheques, bank statements, expense lists, CSV/XLSX spreadsheets), extracts structured fields, cross-checks them with OCR and deterministic validators, maps them to double-entry journal records, and routes low-confidence items for human review. Copy .env.example to .env in the repository root and set your GROQAPIKEY and model names:",
+    "stack": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "Docker"
+    ],
+    "githubUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
+    "liveUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
+    "monitorSnippet": "# AI-Based-Accounting-System (Public GitHub Repository)\nprint(\"Synced from github.com/Rutvik995/AI-Based-Accounting-System\")"
   }
 ]
