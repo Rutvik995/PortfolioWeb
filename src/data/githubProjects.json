@@ -185,12 +185,14 @@
     "title": "AI Accounting Assistant",
     "tabName": "app.py",
     "description": "Agentic AI accounting system that classifies invoices, cheques, bank statements, and spreadsheets into verified double-entry ledger entries.",
-    "aiSummary": "An agentic AI pipeline that classifies uploaded financial documents (invoices, receipts, cheques, bank statements, expense lists, CSV/XLSX spreadsheets), extracts structured fields, cross-checks them with OCR and deterministic validators, maps them to double-entry journal records, and routes low-confidence items for human review. Copy .env.example to .env in the repository root and set your GROQAPIKEY and model names:",
+    "aiSummary": "An agentic AI double-entry accounting system that automates bookkeeping from financial documents. Users upload images, PDFs, or spreadsheets of bills, invoices, receipts, cheques, bank statements, or expense lists; a LangGraph pipeline classifies the document, extracts structured fields via Groq vision models, cross-checks key figures with local CPU OCR, runs deterministic accounting validators, selects ledger accounts using pgvector retrieval memory, and either auto-posts balanced double-entry records or routes uncertain items to an interactive human review screen that powers live income/expense charts and a tri",
     "stack": [
       "Python",
+      "LangGraph",
       "FastAPI",
       "PostgreSQL",
-      "Docker"
+      "Docker",
+      "Pandas"
     ],
     "githubUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
     "liveUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
