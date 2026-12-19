@@ -65,7 +65,7 @@
     "shortTitle": "Heritage Site 3D M…",
     "title": "Heritage Site 3D Models (pastIQ)",
     "tabName": "server.py",
-    "description": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation.",
+    "description": "Explore 101 Indian architectural monuments in procedural 3D (Three.js) with dynamic day/night shaders, an interactive India map, dossiers, and a Groq-powered AI guide in 9 languages.",
     "aiSummary": "An interactive WebGL platform for exploring 101 Indian architectural monuments in procedural 3D, paired with an interactive map, curated architectural dossiers, and an optional Groq-powered AI heritage guide with regional language translation. Instead of shipping multi-megabyte scanned meshes, every monument is constructed mathematically in JavaScript using Three.js (r160) primitives, custom surface shaders, and tiled CC0 stone textures—keeping individual monument modules lightweight and fast to load in any modern browser. Highlights: 101 Procedural 3D Monuments (js/monuments/); Photorealistic Surface & Atmospher",
     "stack": [
       "JavaScript",
@@ -197,5 +197,20 @@
     "githubUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
     "liveUrl": "https://github.com/Rutvik995/AI-Based-Accounting-System",
     "monitorSnippet": "# AI-Based-Accounting-System (Public GitHub Repository)\nprint(\"Synced from github.com/Rutvik995/AI-Based-Accounting-System\")"
+  },
+  {
+    "id": "ai-programs",
+    "repoName": "AI-PROGRAMS",
+    "shortTitle": "AI PROGRAMS",
+    "title": "AI-PROGRAMS 🤖",
+    "tabName": "8_puzzle.py",
+    "description": "A collection of Artificial Intelligence algorithms, search techniques, games, and rule-based expert systems implemented in Python.",
+    "aiSummary": "A collection of Artificial Intelligence algorithms, search techniques, games, and rule-based expert systems implemented in Python. Run any of the Python scripts directly via terminal: Highlights: 8-Puzzle Problem: Solving the 8-puzzle sliding tile problem using state-space search and heuristics.; N-Queens Problem: Solving the classic N-Queens puzzle using backtracking search.; Water Jug Problem: State-space search solving the water jug measuring problem.; Travelling Salesperson Problem: Finding optimal tours across multiple destinations.",
+    "stack": [
+      "Python"
+    ],
+    "githubUrl": "https://github.com/Rutvik995/AI-PROGRAMS",
+    "liveUrl": "https://github.com/Rutvik995/AI-PROGRAMS",
+    "monitorSnippet": "#BFS Algorithm for 8-Puzzle Problem\n\ngoal = (1, 2, 3,\n        4, 5, 6,\n        7, 8, 0)\n\n# Function to print the puzzle\ndef print_board(state):\n    for i in range(0, 9, 3):\n        print(state[i:i+3])\n    print()\n"
   }
 ]
