@@ -10,6 +10,8 @@ export default [
             { name: 'loupedeckButtonsModel', source: '/assets/loupedeckButtonsModel.glb', type: 'model' },
             
             { name: 'topChairModel', source: '/assets/topChairModel.glb', type: 'model' },
+
+            { name: 'huskyModel', source: '/assets/huskyModel.glb', type: 'model' },
             
             { name: 'coffeeSteamModel', source: '/assets/coffeeSteamModel.glb', type: 'model' },
             

@@ -9,6 +9,7 @@ import TvPlayer from './TvPlayer.js'
 import PcScreen from './PcScreen.js'
 import LaptopScreen from './LaptopScreen.js'
 import RoomExtension from './RoomExtension.js'
+import Husky from './Husky.js'
 
 export default class World {
     constructor(_options) {
@@ -25,6 +26,7 @@ export default class World {
                 this.setLoupedeckButtons()
                 this.setCoffeeSteam()
                 this.setTopChair()
+                this.setHusky()
                 this.setTvPlayer()
                 this.setScreens()
             }
@@ -53,6 +55,10 @@ export default class World {
 
     setTopChair() {
         this.topChair = new TopChair()
+    }
+
+    setHusky() {
+        this.husky = new Husky()
     }
 
     setTvPlayer() {
@@ -84,6 +90,9 @@ export default class World {
         if (this.topChair)
             this.topChair.update()
 
+        if (this.husky)
+            this.husky.update()
+
         if (this.tvPlayer)
             this.tvPlayer.update()
 
@@ -97,6 +106,9 @@ export default class World {
     destroy() {
         if (this.roomExtension)
             this.roomExtension.destroy()
+
+        if (this.husky)
+            this.husky.destroy()
 
         if (this.pcScreen)
             this.pcScreen.destroy()

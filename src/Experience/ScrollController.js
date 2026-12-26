@@ -897,6 +897,7 @@ export default class ScrollController {
         const interactiveMeshes = []
         if (this.world?.pcScreen?.mesh) interactiveMeshes.push({ mesh: this.world.pcScreen.mesh, zone: 'projects' })
         if (this.world?.macScreen?.mesh) interactiveMeshes.push({ mesh: this.world.macScreen.mesh, zone: 'experience' })
+        if (this.world?.husky?.hitProxy) interactiveMeshes.push({ mesh: this.world.husky.hitProxy, zone: 'husky' })
         if (this.world?.baked?.model?.mesh) interactiveMeshes.push({ mesh: this.world.baked.model.mesh, zone: 'baked' })
 
         const meshesOnly = interactiveMeshes.map(m => m.mesh)
@@ -914,6 +915,8 @@ export default class ScrollController {
             } else if (this.world?.macScreen?.mesh && hit.object === this.world.macScreen.mesh) {
                 detectedZone = 'experience'
                 macHitUv = hit.uv ? hit.uv.clone() : null
+            } else if (this.world?.husky?.hitProxy && hit.object === this.world.husky.hitProxy) {
+                detectedZone = 'husky'
             } else if (pt.x < -1.8 && pt.z < 0 && pt.y > 0.5) {
                 detectedZone = 'skills'
             } else if (pt.x >= -1.2 && pt.x <= 1.4 && pt.z < -3.0 && pt.y > 2.0) {
@@ -952,7 +955,9 @@ export default class ScrollController {
         }
 
         if (this.hoveredZone) {
-            if (this.hoveredZone === 'projects') {
+            if (this.hoveredZone === 'husky') {
+                this.world?.husky?.pet()
+            } else if (this.hoveredZone === 'projects') {
                 screenSync.emit('run:code', { index: this.currentProjectIndex })
                 this.goToZone('projects', true)
             } else if (this.hoveredZone === 'experience') {
