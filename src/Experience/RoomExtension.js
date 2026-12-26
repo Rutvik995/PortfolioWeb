@@ -175,8 +175,8 @@ export default class RoomExtension {
     setArchitecturalDetails() {
         // 1. Twin Matched Framed Posters side-by-side above the sofa on the left wall (elevated placement)
         const posterSpecs = [
-            { z: 2.15, src: '/assets/posterSisyphus.jpg', name: 'posterSisyphus' },
-            { z: 0.35, src: '/assets/posterMindset.jpg', name: 'posterMindset' }
+            { z: 2.15, src: '/assets/posterSisyphus.jpg', name: 'posterSisyphus', fit: 'contain' },
+            { z: 0.35, src: '/assets/posterMasterYourself.jpg', name: 'posterMasterYourself', fit: 'extendY' }
         ]
 
         const frameW = 1.55
@@ -191,7 +191,7 @@ export default class RoomExtension {
         const artGeo = new THREE.PlaneGeometry(artW, artH)
         artGeo.rotateY(Math.PI * 0.5)
 
-        posterSpecs.forEach(({ z, src, name }) => {
+        posterSpecs.forEach(({ z, src, name, fit }) => {
             // Hollow 4-bar frame so camera behind left wall still sees straight into room
             const frameGroup = new THREE.Group()
             frameGroup.name = `${name}Frame`
@@ -206,12 +206,12 @@ export default class RoomExtension {
             frameGroup.add(topBar, botBar, leftBar, rightBar)
             this.group.add(frameGroup)
 
-            // Contain-fit each poster onto an identical 512x704 matte black canvas so proportions stay crisp
+            // Match each poster onto an identical 512x704 canvas so twin frames stay crisp and seamless
             const canvas = document.createElement('canvas')
             canvas.width = 512
             canvas.height = 704
             const ctx = canvas.getContext('2d')
-            ctx.fillStyle = '#000000'
+            ctx.fillStyle = fit === 'extendY' ? '#dcd9d3' : '#000000'
             ctx.fillRect(0, 0, canvas.width, canvas.height)
 
             const texture = new THREE.CanvasTexture(canvas)
@@ -222,18 +222,31 @@ export default class RoomExtension {
 
             const img = new Image()
             img.onload = () => {
-                ctx.fillStyle = '#000000'
-                ctx.fillRect(0, 0, canvas.width, canvas.height)
-                const padX = 24
-                const padY = 28
-                const maxW = canvas.width - padX * 2
-                const maxH = canvas.height - padY * 2
-                const scale = Math.min(maxW / img.width, maxH / img.height)
-                const drawW = img.width * scale
-                const drawH = img.height * scale
-                const dx = (canvas.width - drawW) / 2
-                const dy = (canvas.height - drawH) / 2
-                ctx.drawImage(img, dx, dy, drawW, drawH)
+                if (fit === 'extendY') {
+                    // Full-width fit with seamless vertical studio backdrop extension (preserves full artwork & shadows)
+                    const drawW = canvas.width
+                    const drawH = Math.round(img.height * (drawW / img.width))
+                    const dy = Math.round((canvas.height - drawH) / 2)
+                    if (dy > 0) {
+                        ctx.drawImage(img, 0, 0, img.width, 8, 0, 0, canvas.width, dy + 2)
+                        const botStart = dy + drawH
+                        ctx.drawImage(img, 0, img.height - 8, img.width, 8, 0, botStart - 2, canvas.width, canvas.height - botStart + 2)
+                    }
+                    ctx.drawImage(img, 0, dy, drawW, drawH)
+                } else {
+                    ctx.fillStyle = '#000000'
+                    ctx.fillRect(0, 0, canvas.width, canvas.height)
+                    const padX = 24
+                    const padY = 28
+                    const maxW = canvas.width - padX * 2
+                    const maxH = canvas.height - padY * 2
+                    const scale = Math.min(maxW / img.width, maxH / img.height)
+                    const drawW = img.width * scale
+                    const drawH = img.height * scale
+                    const dx = (canvas.width - drawW) / 2
+                    const dy = (canvas.height - drawH) / 2
+                    ctx.drawImage(img, dx, dy, drawW, drawH)
+                }
                 texture.needsUpdate = true
             }
             img.src = src
