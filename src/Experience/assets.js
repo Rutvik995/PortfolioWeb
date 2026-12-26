@@ -12,6 +12,8 @@ export default [
             { name: 'topChairModel', source: '/assets/topChairModel.glb', type: 'model' },
 
             { name: 'huskyModel', source: '/assets/huskyModel.glb', type: 'model' },
+            { name: 'huskyCoatTexture', source: '/assets/huskyCoat.jpg', type: 'texture' },
+            { name: 'huskyNormalTexture', source: '/assets/huskyNormals.jpg', type: 'texture' },
             
             { name: 'coffeeSteamModel', source: '/assets/coffeeSteamModel.glb', type: 'model' },
             

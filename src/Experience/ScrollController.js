@@ -74,6 +74,8 @@ export default class ScrollController {
                     if (this.laptopChatInput) {
                         this.laptopChatInput.focus()
                     }
+                } else if (zone === 'husky') {
+                    this.goToZone('husky', false)
                 } else if (zone === this.currentZone && this.currentZone !== 'overview') {
                     if (this.isCardOpen) {
                         this.closeContextCard()
@@ -248,6 +250,12 @@ export default class ScrollController {
             }
             screenSync.emit('chat:open')
             this.showLaptopChatBar(true)
+        } else if (zoneName === 'husky') {
+            this.closeContextCard()
+            this.showLaptopChatBar(false)
+            if (this.reopenBtn) {
+                this.reopenBtn.classList.add('hidden')
+            }
         } else {
             this.showLaptopChatBar(false)
             if (openCard) {
@@ -865,7 +873,7 @@ export default class ScrollController {
 
         window.addEventListener('pointerup', (e) => {
             const dist = Math.hypot(e.clientX - this.mouseDownPos.x, e.clientY - this.mouseDownPos.y)
-            if (dist < 5) {
+            if (dist < 8) {
                 this.handleSpatialClick(e)
             }
         })
@@ -898,6 +906,7 @@ export default class ScrollController {
         if (this.world?.pcScreen?.mesh) interactiveMeshes.push({ mesh: this.world.pcScreen.mesh, zone: 'projects' })
         if (this.world?.macScreen?.mesh) interactiveMeshes.push({ mesh: this.world.macScreen.mesh, zone: 'experience' })
         if (this.world?.husky?.hitProxy) interactiveMeshes.push({ mesh: this.world.husky.hitProxy, zone: 'husky' })
+        if (this.world?.husky?.bodyMesh) interactiveMeshes.push({ mesh: this.world.husky.bodyMesh, zone: 'husky' })
         if (this.world?.baked?.model?.mesh) interactiveMeshes.push({ mesh: this.world.baked.model.mesh, zone: 'baked' })
 
         const meshesOnly = interactiveMeshes.map(m => m.mesh)
@@ -915,7 +924,10 @@ export default class ScrollController {
             } else if (this.world?.macScreen?.mesh && hit.object === this.world.macScreen.mesh) {
                 detectedZone = 'experience'
                 macHitUv = hit.uv ? hit.uv.clone() : null
-            } else if (this.world?.husky?.hitProxy && hit.object === this.world.husky.hitProxy) {
+            } else if (
+                (this.world?.husky?.hitProxy && hit.object === this.world.husky.hitProxy) ||
+                (this.world?.husky?.bodyMesh && hit.object === this.world.husky.bodyMesh)
+            ) {
                 detectedZone = 'husky'
             } else if (pt.x < -1.8 && pt.z < 0 && pt.y > 0.5) {
                 detectedZone = 'skills'
@@ -927,6 +939,8 @@ export default class ScrollController {
                 detectedZone = 'about'
             } else if (pt.x >= 0.0 && pt.x <= 3.0 && pt.z >= 0.0 && pt.z <= 2.5) {
                 detectedZone = 'contact'
+            } else if (pt.x >= 3.2 && pt.x <= 4.5 && pt.z >= -3.05 && pt.z <= -0.95 && pt.y <= 0.58) {
+                detectedZone = 'husky'
             }
         }
 
@@ -954,8 +968,16 @@ export default class ScrollController {
             return
         }
 
+        // Refresh raycast at click coordinates so direct taps/clicks without prior pointermove work cleanly
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1
+        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1
+        this.checkSpatialHover(e)
+
         if (this.hoveredZone) {
             if (this.hoveredZone === 'husky') {
+                if (this.currentZone !== 'husky') {
+                    this.goToZone('husky', false)
+                }
                 this.world?.husky?.pet()
             } else if (this.hoveredZone === 'projects') {
                 screenSync.emit('run:code', { index: this.currentProjectIndex })
@@ -983,7 +1005,7 @@ export default class ScrollController {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
 
             if (e.key === 'Escape') {
-                if (this.currentZone === 'experience') {
+                if (this.currentZone === 'experience' || this.currentZone === 'husky') {
                     this.goToZone('overview', false)
                 } else if (this.isCardOpen) {
                     this.closeContextCard()
@@ -1002,6 +1024,8 @@ export default class ScrollController {
                 this.goToZone('about', true)
             } else if (e.key === '6') {
                 this.goToZone('contact', true)
+            } else if (e.key === '7') {
+                this.goToZone('husky', false)
             } else if (e.key === ' ' && !e.repeat) {
                 // Space bar toggles TV music player
                 e.preventDefault()

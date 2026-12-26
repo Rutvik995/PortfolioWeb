@@ -24,9 +24,9 @@ export default class Navigation {
 
         // Room interior bounding box & obstacle geometry for collision prevention
         this.roomTargetBounds = {
-            x: { min: -3.2, max: 3.8 },
-            y: { min: 0.4, max: 2.8 },
-            z: { min: -3.8, max: 3.0 }
+            x: { min: -3.6, max: 4.35 },
+            y: { min: 0.25, max: 2.95 },
+            z: { min: -4.2, max: 3.3 }
         }
 
         this.roomCameraBounds = {
@@ -34,11 +34,16 @@ export default class Navigation {
             max: new THREE.Vector3(25.0, 20.0, 30.0)
         }
 
-        // Window frame obstacle box (window on right wall with neon strip & bars)
+        // Window frame obstacle box matching actual right-wall window opening (keeps dog bed interior unobstructed)
         this.windowObstacleBox = new THREE.Box3(
-            new THREE.Vector3(3.3, 0.7, -1.7),
-            new THREE.Vector3(4.3, 3.3, 1.4)
+            new THREE.Vector3(3.85, 0.90, -1.25),
+            new THREE.Vector3(4.50, 3.20, 1.20)
         )
+
+        // Pointer tracking for cursor-guided wheel zoom
+        this.pointerNdc = new THREE.Vector2(0, 0)
+        this.hasPointer = false
+        this.zoomRaycaster = new THREE.Raycaster()
 
         this.setView()
         this.initKeyboardNavigation()
@@ -70,7 +75,7 @@ export default class Navigation {
         this.view.spherical.smoothed = initialSpherical.clone()
         this.view.spherical.smoothing = 0.009
         this.view.spherical.limits = {
-            radius: { min: 0.6, max: Math.max(22.0, initialSpherical.radius + 4.0) },
+            radius: { min: 0.45, max: Math.max(22.0, initialSpherical.radius + 4.0) },
             phi: { min: Math.PI * 0.08, max: Math.PI * 0.48 },
             theta: { min: -Math.PI, max: Math.PI }
         }
@@ -134,7 +139,7 @@ export default class Navigation {
             this.lastInteractionTime = performance.now()
         }
 
-        this.view.zoomIn = (_delta) => {
+        this.view.zoomIn = (_delta, focusCursor = false) => {
             if (this.currentTween) {
                 this.currentTween.kill()
                 this.currentTween = null
@@ -144,9 +149,20 @@ export default class Navigation {
             this.lastInteractionTime = performance.now()
             this.dismissHint()
 
-            // Smooth distance-scaled zoom step
+            // When zooming IN with the mouse wheel, gently pull focus toward the 3D subject under the cursor
             const currentR = this.view.spherical.smoothed.radius
-            const zoomSpeed = 0.0022 * Math.max(0.4, currentR / 5.5)
+            if (focusCursor && _delta < 0 && this.hasPointer) {
+                const focusHit = this.getZoomFocusPoint()
+                if (focusHit && focusHit.distance < 35) {
+                    const distScale = Math.min(1.0, Math.max(0.18, currentR / 3.2))
+                    const rawPull = Math.min(0.32, (-_delta) * 0.0014) * (focusHit.isHusky ? 1.45 : 1.0) * distScale
+                    this.view.target.value.lerp(focusHit.point, Math.min(0.42, rawPull))
+                    this.clampTargetToBounds()
+                }
+            }
+
+            // Smooth distance-scaled zoom step
+            const zoomSpeed = 0.0022 * Math.max(0.35, currentR / 5.5)
             this.view.spherical.value.radius += _delta * zoomSpeed
             this.view.spherical.value.radius = THREE.MathUtils.clamp(
                 this.view.spherical.value.radius,
@@ -277,8 +293,15 @@ export default class Navigation {
         this.targetElement.addEventListener('contextmenu', this.view.onContextMenu)
 
         /**
-         * Mouse wheel zoom (suppressed while scrolling laptop chat history)
+         * Mouse pointer tracking & wheel zoom (suppressed while scrolling laptop chat history)
          */
+        this.onPointerMove = (_event) => {
+            this.pointerNdc.x = (_event.clientX / window.innerWidth) * 2 - 1
+            this.pointerNdc.y = -(_event.clientY / window.innerHeight) * 2 + 1
+            this.hasPointer = true
+        }
+        window.addEventListener('pointermove', this.onPointerMove)
+
         this.view.onWheel = (_event) => {
             _event.preventDefault()
             const macScreen = this.experience.world?.macScreen
@@ -292,7 +315,7 @@ export default class Navigation {
                 return
             }
             const normalized = normalizeWheel(_event)
-            this.view.zoomIn(normalized.pixelY)
+            this.view.zoomIn(normalized.pixelY, true)
         }
         this.targetElement.addEventListener('wheel', this.view.onWheel, { passive: false })
     }
@@ -550,7 +573,7 @@ export default class Navigation {
         // 2. Window frame obstacle collision (pull camera forward toward target if inside window obstacle)
         if (this.windowObstacleBox.containsPoint(viewPosition)) {
             let iterations = 0
-            while (this.windowObstacleBox.containsPoint(viewPosition) && camDist > 0.6 && iterations < 30) {
+            while (this.windowObstacleBox.containsPoint(viewPosition) && camDist > 0.45 && iterations < 30) {
                 viewPosition.addScaledVector(camDir, -0.08)
                 camDist = viewPosition.distanceTo(focusPt)
                 iterations++
@@ -560,12 +583,40 @@ export default class Navigation {
             camDist = viewPosition.distanceTo(focusPt)
 
             // Keep radius in sync so zoom doesn't freeze or get sticky
-            this.view.spherical.value.radius = Math.max(0.6, camDist)
-            this.view.spherical.smoothed.radius = Math.max(0.6, camDist)
+            this.view.spherical.value.radius = Math.max(0.45, camDist)
+            this.view.spherical.smoothed.radius = Math.max(0.45, camDist)
         }
 
         this.camera.modes.default.instance.position.copy(viewPosition)
         this.camera.modes.default.instance.lookAt(this.view.target.smoothed)
+    }
+
+    getZoomFocusPoint() {
+        const cam = this.camera?.modes?.default?.instance
+        const world = this.experience.world
+        if (!cam || !world) return null
+
+        const targets = []
+        if (world.husky?.hitProxy) targets.push(world.husky.hitProxy)
+        if (world.husky?.bodyMesh) targets.push(world.husky.bodyMesh)
+        if (world.pcScreen?.mesh) targets.push(world.pcScreen.mesh)
+        if (world.macScreen?.mesh) targets.push(world.macScreen.mesh)
+        if (world.tvPlayer?.model?.mesh) targets.push(world.tvPlayer.model.mesh)
+        if (world.baked?.model?.mesh) targets.push(world.baked.model.mesh)
+
+        if (targets.length === 0) return null
+        this.zoomRaycaster.setFromCamera(this.pointerNdc, cam)
+        const hits = this.zoomRaycaster.intersectObjects(targets, true)
+        if (hits.length === 0) return null
+
+        const hit = hits[0]
+        const isHusky = (world.husky?.hitProxy && hit.object === world.husky.hitProxy) ||
+                        (world.husky?.bodyMesh && hit.object === world.husky.bodyMesh)
+        return {
+            point: hit.point,
+            distance: hit.distance,
+            isHusky
+        }
     }
 
     destroy() {
@@ -577,6 +628,9 @@ export default class Navigation {
         }
         if (this.onKeyDown) {
             window.removeEventListener('keydown', this.onKeyDown)
+        }
+        if (this.onPointerMove) {
+            window.removeEventListener('pointermove', this.onPointerMove)
         }
     }
 }

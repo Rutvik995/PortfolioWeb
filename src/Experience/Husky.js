@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import Experience from './Experience.js'
 
 /**
- * Loads the sculpted, skeletal-rigged 3D Siberian Husky (.glb), computes smooth continuous
- * vertex normals across coat seams, poses its bones into a natural resting sphinx posture
- * on the floor dog bed, and reacts smoothly to room Day/Night lighting and click-to-pet input.
+ * High-detail sculpted 3D Siberian Husky resting on the floor dog bed:
+ * - Scales proportionally across the cushion beside the bone.
+ * - Sleeps curled peacefully by default with visible chest breathing, tail-tip twitches, and closed eyelids.
+ * - On click: stands up, performs small playful hops, displays a floating "Ruff!" bubble,
+ *   plays a synthesized Web Audio Husky bark, wags its tail excitedly, then curls back to sleep.
  */
 export default class Husky {
     constructor() {
@@ -17,24 +19,36 @@ export default class Husky {
         this.group = new THREE.Group()
         this.group.name = 'huskyDog'
 
-        this.materials = []
         this.bones = {}
-        this.restPose = {}
-        this.happyTimer = 0
+        this.bindPose = {}
+        this.sleepPose = {}
+        this.standPose = {}
+        this.eyeMaterials = []
+        this.lights = []
+
+        this.excitedTimer = 0
+        this.bubbleTimer = 0
+        this.wakeBlend = 0
+        this.jumpClock = 0
+        this.blinkTimer = 3.0
+        this.scale = 1.48
+        this.baseRootY = -0.125 * this.scale
 
         this.setPlacementFromBed()
+        this.setLighting()
         this.setModel()
+        this.setBarkBubble()
 
         this.scene.add(this.group)
     }
 
     /**
      * Locates the cushioned inner pad surface of the dog bed inside the decoded room geometry
-     * so the Husky rests flush on top of the cushion beside the bone.
+     * so the Husky rests cleanly centered on top of the cushion beside the bone.
      */
     setPlacementFromBed() {
         const bakedMesh = this.world?.baked?.model?.mesh
-        const fallback = { x: 3.86, y: 0.362, z: -1.74 }
+        const fallback = { x: 3.86, y: 0.362, z: -1.72 }
 
         if (!bakedMesh || !bakedMesh.geometry?.attributes?.position) {
             this.placement = fallback
@@ -46,7 +60,6 @@ export default class Husky {
         const posAttr = bakedMesh.geometry.attributes.position
         const v = new THREE.Vector3()
 
-        // Measured dog-bed footprint beside the right desk cabinet and Switch console
         const pts = []
         for (let i = 0; i < posAttr.count; i++) {
             v.fromBufferAttribute(posAttr, i).applyMatrix4(mat)
@@ -69,10 +82,9 @@ export default class Husky {
             if (p.z > maxZ) maxZ = p.z
         }
 
-        const cx = THREE.MathUtils.clamp((minX + maxX) * 0.5, 3.72, 4.02)
-        const cz = THREE.MathUtils.clamp((minZ + maxZ) * 0.5 + 0.16, -2.05, -1.55)
+        const cx = THREE.MathUtils.clamp((minX + maxX) * 0.5, 3.74, 4.00)
+        const cz = THREE.MathUtils.clamp((minZ + maxZ) * 0.5 + 0.16, -2.02, -1.56)
 
-        // Sample flat inner cushion top (excluding side skirts & raised outer bolsters)
         const padYs = []
         for (const p of pts) {
             if (Math.abs(p.x - cx) <= 0.28 && Math.abs(p.z - cz) <= 0.32 && p.y >= 0.24 && p.y <= 0.42) {
@@ -89,283 +101,486 @@ export default class Husky {
     }
 
     /**
-     * Welds vertex normals across coincident 3D positions so coat primitives shade smoothly
-     * without faceted low-poly edges, while keeping bone weights and UV indices intact.
+     * Adds physically-matched room bounce lights affecting only MeshStandardMaterial (the Husky),
+     * leaving all existing ShaderMaterial room & screen geometry untouched.
      */
-    smoothSharedCoatNormals(meshes) {
-        const normalAccum = new Map()
-        const keyFor = (x, y, z) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)},${Math.round(z * 1e6)}`
+    setLighting() {
+        this.hemiLight = new THREE.HemisphereLight('#f6efe9', '#2b1e2a', 1.25)
+        this.scene.add(this.hemiLight)
 
-        for (const mesh of meshes) {
-            const pos = mesh.geometry?.attributes?.position
-            const norm = mesh.geometry?.attributes?.normal
-            if (!pos || !norm) continue
+        this.keyLight = new THREE.DirectionalLight('#fff4ea', 0.95)
+        this.keyLight.position.set(1.2, 4.2, 0.8)
+        this.keyLight.target.position.set(this.placement.x, this.placement.y + 0.45, this.placement.z)
+        this.scene.add(this.keyLight)
+        this.scene.add(this.keyLight.target)
 
-            for (let i = 0; i < pos.count; i++) {
-                const k = keyFor(pos.getX(i), pos.getY(i), pos.getZ(i))
-                let acc = normalAccum.get(k)
-                if (!acc) {
-                    acc = new THREE.Vector3()
-                    normalAccum.set(k, acc)
-                }
-                acc.x += norm.getX(i)
-                acc.y += norm.getY(i)
-                acc.z += norm.getZ(i)
+        this.deskFillLight = new THREE.PointLight('#ff6700', 0.95, 5.5, 1.5)
+        this.deskFillLight.position.set(1.8, 1.6, -3.2)
+        this.scene.add(this.deskFillLight)
+
+        this.tvFillLight = new THREE.PointLight('#ff115e', 1.15, 5.0, 1.5)
+        this.tvFillLight.position.set(4.15, 1.4, 0.45)
+        this.scene.add(this.tvFillLight)
+
+        this.lights.push(this.hemiLight, this.keyLight, this.keyLight.target, this.deskFillLight, this.tvFillLight)
+    }
+
+    /**
+     * Normalizes WEIGHTS_0 so each vertex's 4 skin weights sum cleanly to 1.0.
+     */
+    normalizeSkinWeights(geometry) {
+        const skinWeight = geometry?.attributes?.skinWeight
+        if (!skinWeight) return
+        for (let i = 0; i < skinWeight.count; i++) {
+            const sum = skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i)
+            if (sum > 1e-6) {
+                const inv = 1 / sum
+                skinWeight.setXYZW(
+                    i,
+                    skinWeight.getX(i) * inv,
+                    skinWeight.getY(i) * inv,
+                    skinWeight.getZ(i) * inv,
+                    skinWeight.getW(i) * inv
+                )
             }
         }
+        skinWeight.needsUpdate = true
+    }
 
-        for (const acc of normalAccum.values()) {
-            if (acc.lengthSq() > 1e-8) acc.normalize()
-        }
+    /**
+     * Photorealistic procedural glacier-blue Siberian Husky eye shader.
+     */
+    createEyeMaterial(eyeCenter, gazeDir) {
+        const mat = new THREE.ShaderMaterial({
+            uniforms: {
+                uCenter: { value: eyeCenter },
+                uGaze: { value: gazeDir.clone().normalize() },
+                uNightMix: { value: 1.0 }
+            },
+            vertexShader: `
+                varying vec3 vLocalPos;
+                varying vec3 vWorldPos;
+                varying vec3 vWorldNormal;
 
-        for (const mesh of meshes) {
-            const pos = mesh.geometry?.attributes?.position
-            const norm = mesh.geometry?.attributes?.normal
-            if (!pos || !norm) continue
-
-            for (let i = 0; i < pos.count; i++) {
-                const acc = normalAccum.get(keyFor(pos.getX(i), pos.getY(i), pos.getZ(i)))
-                if (acc) {
-                    norm.setXYZ(i, acc.x, acc.y, acc.z)
+                void main() {
+                    vLocalPos = position;
+                    vec4 wp = modelMatrix * vec4(position, 1.0);
+                    vWorldPos = wp.xyz;
+                    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                    gl_Position = projectionMatrix * viewMatrix * wp;
                 }
-            }
-            norm.needsUpdate = true
+            `,
+            fragmentShader: `
+                uniform vec3 uCenter;
+                uniform vec3 uGaze;
+                uniform float uNightMix;
+
+                varying vec3 vLocalPos;
+                varying vec3 vWorldPos;
+                varying vec3 vWorldNormal;
+
+                void main() {
+                    vec3 dir = normalize(vLocalPos - uCenter);
+                    float c = dot(dir, normalize(uGaze));
+
+                    vec3 upRef = vec3(0.0, 1.0, 0.0);
+                    vec3 rightAxis = normalize(cross(upRef, uGaze));
+                    vec3 upAxis = cross(uGaze, rightAxis);
+                    float angle = atan(dot(dir, upAxis), dot(dir, rightAxis));
+                    float fiber = sin(angle * 22.0) * 0.5 + sin(angle * 47.0) * 0.35 + sin(angle * 7.0) * 0.15;
+
+                    vec3 sclera = vec3(0.76, 0.74, 0.71) * smoothstep(0.60, 0.88, c);
+                    vec3 limbalDark = vec3(0.05, 0.11, 0.18);
+                    vec3 irisOuter = vec3(0.16, 0.46, 0.68);
+                    vec3 irisInner = vec3(0.42, 0.79, 0.96);
+                    float irisT = smoothstep(0.87, 0.965, c);
+                    vec3 irisCol = mix(irisOuter, irisInner, clamp(irisT + fiber * 0.22, 0.0, 1.0));
+                    irisCol = mix(limbalDark, irisCol, smoothstep(0.855, 0.895, c));
+
+                    vec3 baseCol = mix(sclera, irisCol, smoothstep(0.845, 0.868, c));
+                    baseCol = mix(baseCol, vec3(0.03, 0.035, 0.045), smoothstep(0.958, 0.972, c));
+
+                    float ambientScale = mix(0.95, 0.72, uNightMix);
+                    vec3 n = normalize(vWorldNormal);
+                    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                    vec3 keyDir = normalize(vec3(-0.5, 0.85, 0.55));
+                    float ndl = max(dot(n, keyDir), 0.0);
+                    vec3 halfVec = normalize(keyDir + viewDir);
+                    float glint = pow(max(dot(n, halfVec), 0.0), 72.0) * 0.92;
+
+                    vec3 finalCol = baseCol * (0.48 + 0.52 * ndl) * ambientScale + vec3(glint);
+                    gl_FragColor = vec4(finalCol, 1.0);
+                }
+            `
+        })
+        this.eyeMaterials.push(mat)
+        return mat
+    }
+
+    /**
+     * Reconstructs exact symmetrical bind-pose local bone transforms from skeleton.boneInverses
+     * so both Sleeping and Standing-Jump poses build cleanly without AnimationMixer drift.
+     */
+    buildBindLocalPose(bodyMesh) {
+        const skeleton = bodyMesh?.skeleton
+        if (!skeleton) return
+
+        this.root.updateMatrixWorld(true)
+        const bodyWorld = bodyMesh.matrixWorld.clone()
+        const bindWorldByBone = new Map()
+
+        skeleton.bones.forEach((bone, idx) => {
+            const inv = skeleton.boneInverses[idx]
+            if (!inv) return
+            const bindWorld = new THREE.Matrix4().multiplyMatrices(bodyWorld, inv.clone().invert())
+            bindWorldByBone.set(bone, bindWorld)
+        })
+
+        for (const [bone, worldMat] of bindWorldByBone.entries()) {
+            const parent = bone.parent
+            const parentWorld = bindWorldByBone.get(parent) || parent?.matrixWorld
+            if (!parentWorld) continue
+            const localMat = new THREE.Matrix4().multiplyMatrices(parentWorld.clone().invert(), worldMat)
+            const pos = new THREE.Vector3()
+            const quat = new THREE.Quaternion()
+            const scl = new THREE.Vector3()
+            localMat.decompose(pos, quat, scl)
+            const cleanName = (bone.name || '').replace(/^DOGSTUDIO_RIG:?/, '')
+            this.bindPose[cleanName] = { pos, quat }
         }
     }
 
     /**
-     * Creates a skinned studio shader material synchronized with the room's baked Day/Night mode
-     * and floor bounce lighting (warm orange desk light + magenta TV glow).
+     * Generates a target pose dictionary by applying explicit Euler deltas onto clean bindPose transforms.
      */
-    createSkinnedHuskyMaterial(hexColor, options = {}) {
-        const bakedUniforms = this.world?.baked?.model?.material?.uniforms
-        const mat = new THREE.ShaderMaterial({
-            skinning: true,
-            uniforms: {
-                uColor: { value: new THREE.Color(hexColor) },
-                uDeskGlow: { value: new THREE.Color('#ff6700') },
-                uTvGlow: { value: new THREE.Color('#ff115e') },
-                uNightMix: { value: bakedUniforms?.uNightMix?.value ?? 1.0 },
-                uSpecular: { value: options.specular ?? 0.08 },
-                uRimStrength: { value: options.rim ?? 0.16 },
-                uEmissive: { value: options.emissive ?? 0.0 }
-            },
-            vertexShader: `
-                varying vec3 vWorldPos;
-                varying vec3 vWorldNormal;
-
-                #include <common>
-                #include <skinning_pars_vertex>
-
-                void main() {
-                    #include <beginnormal_vertex>
-                    #include <skinbase_vertex>
-                    #include <skinnormal_vertex>
-
-                    #include <begin_vertex>
-                    #include <skinning_vertex>
-
-                    vec4 worldPos = modelMatrix * vec4(transformed, 1.0);
-                    vWorldPos = worldPos.xyz;
-                    vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
-                    gl_Position = projectionMatrix * viewMatrix * worldPos;
-                }
-            `,
-            fragmentShader: `
-                uniform vec3 uColor;
-                uniform vec3 uDeskGlow;
-                uniform vec3 uTvGlow;
-                uniform float uNightMix;
-                uniform float uSpecular;
-                uniform float uRimStrength;
-                uniform float uEmissive;
-
-                varying vec3 vWorldPos;
-                varying vec3 vWorldNormal;
-
-                void main() {
-                    vec3 n = normalize(vWorldNormal);
-                    vec3 keyDir = normalize(vec3(-0.62, 0.85, 0.52));
-                    float ndl = max(dot(n, keyDir), 0.0);
-
-                    // Soft natural subsurface/studio wrap matching room furniture lightmaps
-                    float wrapNdl = max((dot(n, keyDir) + 0.35) / 1.35, 0.0);
-                    float hemi = n.y * 0.5 + 0.5;
-                    vec3 dayShade = mix(vec3(0.46, 0.44, 0.48), vec3(1.04, 1.01, 0.98), hemi * 0.52 + wrapNdl * 0.48);
-                    vec3 nightShade = mix(vec3(0.24, 0.21, 0.29), vec3(0.84, 0.80, 0.90), hemi * 0.48 + wrapNdl * 0.52);
-                    vec3 col = uColor * mix(dayShade, nightShade, uNightMix);
-
-                    // Soft cushion contact darkening near bed level
-                    float cushionAo = mix(0.74, 1.0, smoothstep(0.35, 0.62, vWorldPos.y));
-                    col *= cushionAo;
-
-                    // Subtle directional room bounce from desk strip & TV backlight
-                    float deskHit = max(dot(n, normalize(vec3(-0.52, 0.32, -0.78))), 0.0);
-                    float tvHit = max(dot(n, normalize(vec3(0.45, 0.35, 0.82))), 0.0);
-                    col += uDeskGlow * deskHit * mix(0.06, 0.20, uNightMix);
-                    col += uTvGlow * tvHit * mix(0.08, 0.26, uNightMix);
-
-                    // Soft fur Fresnel sheen + eye/nose specular catchlight
-                    vec3 viewDir = normalize(cameraPosition - vWorldPos);
-                    float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.2) * uRimStrength;
-                    col += mix(vec3(0.85, 0.88, 0.95), uTvGlow, 0.35 * uNightMix) * fresnel;
-
-                    vec3 halfVec = normalize(keyDir + viewDir);
-                    float spec = pow(max(dot(n, halfVec), 0.0), 36.0) * uSpecular;
-                    col += vec3(spec);
-
-                    col = mix(col, uColor, uEmissive);
-
-                    gl_FragColor = vec4(col, 1.0);
-                }
-            `
-        })
-        this.materials.push(mat)
-        return mat
-    }
-
-    rotateBoneDelta(boneName, rx, ry, rz) {
-        const bone = this.bones[boneName]
-        if (!bone) return
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz))
-        bone.quaternion.multiply(q)
+    createPoseSnapshot(deltaPos = {}, deltaRot = {}) {
+        const pose = {}
+        for (const [name, base] of Object.entries(this.bindPose)) {
+            const pos = base.pos.clone()
+            const quat = base.quat.clone()
+            if (deltaPos[name]) {
+                pos.add(new THREE.Vector3(...deltaPos[name]))
+            }
+            if (deltaRot[name]) {
+                const [rx, ry, rz] = deltaRot[name]
+                quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)))
+            }
+            pose[name] = { pos, quat }
+        }
+        return pose
     }
 
     setModel() {
         const gltf = this.resources.items.huskyModel
+        const coatTex = this.resources.items.huskyCoatTexture
+        const normalTex = this.resources.items.huskyNormalTexture
         if (!gltf || !gltf.scene) return
 
-        this.root = gltf.scene
-        this.root.scale.setScalar(0.28)
-
-        // Material mapping preserving realistic Siberian Husky coat contrast, wet nose & icy-blue iris
-        const materialPalette = {
-            'Material': this.createSkinnedHuskyMaterial('#464d59', { specular: 0.06, rim: 0.14 }),      // Slate-grey outer coat
-            'Material.001': this.createSkinnedHuskyMaterial('#e9e8e4', { specular: 0.06, rim: 0.12 }),  // Warm ivory chest, paws, mask
-            'Material.006': this.createSkinnedHuskyMaterial('#17181d', { specular: 0.65, rim: 0.06 }),  // Nose & dark eye trim
-            'Material.003': this.createSkinnedHuskyMaterial('#5ccfff', { specular: 0.45, rim: 0.0, emissive: 0.25 }), // Ice-blue iris
-            'Material.002': this.createSkinnedHuskyMaterial('#0e1015', { specular: 0.85, rim: 0.0 })    // Deep glossy pupil
+        if (coatTex) {
+            coatTex.flipY = false
+            coatTex.encoding = THREE.sRGBEncoding
+            coatTex.anisotropy = 4
+            coatTex.needsUpdate = true
+        }
+        if (normalTex) {
+            normalTex.flipY = false
+            normalTex.encoding = THREE.LinearEncoding
+            normalTex.anisotropy = 4
+            normalTex.needsUpdate = true
         }
 
-        const coatMeshes = []
+        this.root = gltf.scene
+        this.coatMaterial = new THREE.MeshStandardMaterial({
+            map: coatTex || null,
+            normalMap: normalTex || null,
+            normalScale: new THREE.Vector2(1.45, 1.45),
+            roughness: 0.86,
+            metalness: 0.02,
+            skinning: true
+        })
+
+        let bodyMesh = null
         this.root.traverse((child) => {
-            if (child.isBone) {
-                this.bones[child.name] = child
+            const name = child.name || ''
+            if (name.includes('BRANCHS') || name.includes('camera')) {
+                child.visible = false
+                return
             }
+
+            if (child.isBone) {
+                this.bones[name.replace(/^DOGSTUDIO_RIG:?/, '')] = child
+            }
+
             if (child.isMesh) {
-                const matName = child.material?.name || ''
-                if (matName === 'Material' || matName === 'Material.001') {
-                    coatMeshes.push(child)
-                }
-                if (materialPalette[matName]) {
-                    child.material = materialPalette[matName]
-                }
                 child.frustumCulled = false
+                if (name.includes('DOGSTUDIO_Reye')) {
+                    child.material = this.createEyeMaterial(
+                        new THREE.Vector3(7.59, 4.0, 4.05),
+                        new THREE.Vector3(1.0, -0.04, 0.24)
+                    )
+                } else if (name.includes('DOGSTUDIO_Leye')) {
+                    child.material = this.createEyeMaterial(
+                        new THREE.Vector3(7.59, 4.0, -4.05),
+                        new THREE.Vector3(1.0, -0.04, -0.24)
+                    )
+                } else if (name.includes('DOG_BODY_msh')) {
+                    this.normalizeSkinWeights(child.geometry)
+                    child.material = this.coatMaterial
+                    this.bodyMesh = child
+                    bodyMesh = child
+                }
             }
         })
 
-        // Smooth faceted low-poly edges across grey & ivory coat primitives
-        this.smoothSharedCoatNormals(coatMeshes)
+        // Reconstruct symmetrical clean bind pose directly from skeleton inverse matrices
+        this.buildBindLocalPose(bodyMesh)
 
-        // Apply verified resting sphinx pose so chest, belly, paws & folded haunches lie flush on bed
-        if (this.bones['Body']) {
-            this.bones['Body'].position.z -= 0.0092
-        }
-        this.rotateBoneDelta('Back', 0.10, 0.08, 0)
-        this.rotateBoneDelta('Torso', 0.04, 0.10, 0.03)
-        this.rotateBoneDelta('Torso2', 0.04, 0.08, 0.02)
-        this.rotateBoneDelta('Torso3', -0.14, 0.06, 0)
+        // Pose 1 (Default): Peaceful sleeping curled pose resting squarely inside the dog bed cushion
+        this.sleepPose = this.createPoseSnapshot(
+            { JNT_chest: [0, -22.8, 0] },
+            {
+                JNT_spine01: [0, 0.22, -0.04],
+                JNT_spine02: [0, 0.22, -0.04],
+                JNT_spine03: [0, 0.22, 0.04],
+                JNT_hips: [0, 0.22, 0.06],
+                JNT_neck01: [0, -0.08, -0.44],
+                JNT_neck02: [0, -0.08, -0.26],
+                JNT_head: [0.06, 0.20, 0.36],
+                JNT_L_UpperEyelid_ctrl: [0, 0, -0.78],
+                JNT_R_UpperEyelid_ctrl: [0, 0, -0.78],
+                JNT_L_LowerEyelid_ctrl: [0, 0, 0.35],
+                JNT_R_LowerEyelid_ctrl: [0, 0, 0.35],
+                JNT_L_foreleg01: [0.06, -0.18, -1.58],
+                JNT_L_foreleg02: [0, 0, 0.16],
+                JNT_L_foreleg03: [0, 0, 0.24],
+                JNT_R_foreleg01: [-0.06, 0.18, -1.58],
+                JNT_R_foreleg02: [0, 0, 0.16],
+                JNT_R_foreleg03: [0, 0, 0.24],
+                JNT_L_hindleg01: [0.16, 0.42, -0.82],
+                JNT_L_hindleg02: [0, 0, 0.92],
+                JNT_L_hindleg03: [0, 0, -0.35],
+                JNT_R_hindleg01: [-0.16, -0.42, -0.82],
+                JNT_R_hindleg02: [0, 0, 0.92],
+                JNT_R_hindleg03: [0, 0, -0.35],
+                JNT_tail01: [0, 0.48, -0.82],
+                JNT_tail02: [0, 0.45, -0.22],
+                JNT_tail03: [0, 0.42, -0.06],
+                JNT_tail04: [0, 0.38, 0.0],
+                JNT_tail05: [0, 0.30, 0.0],
+                JNT_tail06: [0, 0.24, 0.0]
+            }
+        )
 
-        // Front legs stretched naturally forward onto cushion
-        this.rotateBoneDelta('FrontShoulder.L', -0.10, 0.06, 0.06)
-        this.rotateBoneDelta('FrontUpperLeg.L', 1.15, 0.0, 0.06)
-        this.rotateBoneDelta('FrontLowerLeg.L', -1.55, 0.0, -0.04)
-        this.rotateBoneDelta('FrontShoulder.R', -0.10, -0.06, -0.06)
-        this.rotateBoneDelta('FrontUpperLeg.R', 1.15, 0.0, -0.06)
-        this.rotateBoneDelta('FrontLowerLeg.R', -1.55, 0.0, 0.04)
+        // Pose 2 (Woken / Clicked): Upright alert standing posture ready for happy jumps & barking
+        this.standPose = this.createPoseSnapshot(
+            {},
+            {
+                JNT_neck01: [0, 0, 0.20],
+                JNT_head: [0, 0.12, -0.10],
+                JNT_L_ear01: [0, 0.06, 0.14],
+                JNT_R_ear01: [0, -0.06, 0.14],
+                JNT_tail01: [0, 0, 0.08],
+                JNT_tail02: [0, 0, 0.12],
+                JNT_tail03: [0, 0, 0.14],
+                JNT_tail04: [0, 0, 0.14],
+                JNT_tail05: [0, 0, 0.10],
+                JNT_L_foreleg01: [0, 0, -0.06],
+                JNT_R_foreleg01: [0, 0, -0.06]
+            }
+        )
 
-        // Hind legs tucked horizontally forward beside flanks
-        this.rotateBoneDelta('BackLeg.L', -1.20, 0.0, -0.35)
-        this.rotateBoneDelta('BackUpperLeg.L', 1.60, 0.0, 0.0)
-        this.rotateBoneDelta('BackLowerLeg.L', 1.40, 0.0, 0.0)
-        this.rotateBoneDelta('BackLeg.R', -1.20, 0.0, 0.35)
-        this.rotateBoneDelta('BackUpperLeg.R', 1.60, 0.0, 0.0)
-        this.rotateBoneDelta('BackLowerLeg.R', 1.40, 0.0, 0.0)
-
-        // Relaxed neck/head tilt + curled resting tail beside hip
-        this.rotateBoneDelta('Neck1', 0.18, 0.18, 0)
-        this.rotateBoneDelta('Head', -0.18, 0.14, 0.07)
-        this.rotateBoneDelta('Tail1', -1.25, 0.25, 0.38)
-        this.rotateBoneDelta('Tail2', -0.08, 0.20, 0.32)
-        this.rotateBoneDelta('Tail3', 0.0, 0.15, 0.30)
-        this.rotateBoneDelta('Tail4', 0.0, 0.12, 0.28)
-        this.rotateBoneDelta('Tail5', 0.0, 0.10, 0.22)
-
-        // Snapshot posed bone rest transforms for smooth layered procedural idle/petting motion
-        const trackedBones = [
-            'Body', 'Torso2', 'Torso3', 'Neck1', 'Neck2', 'Head',
-            'Ear1.L', 'Ear1.R', 'Tail1', 'Tail2', 'Tail3', 'Tail4', 'Tail5'
-        ]
-        for (const name of trackedBones) {
+        // Apply sleeping posture immediately as initial frame
+        for (const [name, tr] of Object.entries(this.sleepPose)) {
             const b = this.bones[name]
             if (b) {
-                this.restPose[name] = {
-                    pos: b.position.clone(),
-                    quat: b.quaternion.clone()
-                }
+                b.position.copy(tr.pos)
+                b.quaternion.copy(tr.quat)
             }
         }
 
-        // Ground contact shadow on the bed cushion directly beneath the Husky
+        // Larger realistic scale fitting handsomely on the plush bed beside the bone
+        this.root.scale.setScalar(this.scale)
+        this.root.position.set(0.24, this.baseRootY, 0.26)
+        this.group.add(this.root)
+
+        // Soft grounding shadow directly under the Husky
         const shadowCanvas = document.createElement('canvas')
         shadowCanvas.width = 128
         shadowCanvas.height = 128
         const sctx = shadowCanvas.getContext('2d')
-        const grad = sctx.createRadialGradient(64, 64, 10, 64, 64, 62)
-        grad.addColorStop(0, 'rgba(15, 10, 14, 0.48)')
-        grad.addColorStop(0.7, 'rgba(15, 10, 14, 0.18)')
-        grad.addColorStop(1, 'rgba(15, 10, 14, 0)')
+        const grad = sctx.createRadialGradient(64, 64, 14, 64, 64, 62)
+        grad.addColorStop(0, 'rgba(14, 9, 14, 0.52)')
+        grad.addColorStop(0.68, 'rgba(14, 9, 14, 0.18)')
+        grad.addColorStop(1, 'rgba(14, 9, 14, 0)')
         sctx.fillStyle = grad
         sctx.fillRect(0, 0, 128, 128)
-        const shadowPlane = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.68, 1.08),
+        this.shadowPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.32, 1.48),
             new THREE.MeshBasicMaterial({
                 map: new THREE.CanvasTexture(shadowCanvas),
                 transparent: true,
                 depthWrite: false
             })
         )
-        shadowPlane.rotation.x = -Math.PI * 0.5
-        shadowPlane.position.set(0, 0.004, 0.06)
-        this.group.add(shadowPlane)
+        this.shadowPlane.rotation.x = -Math.PI * 0.5
+        this.shadowPlane.position.set(-0.04, 0.004, -0.02)
+        this.group.add(this.shadowPlane)
 
-        // Accurate invisible hit proxy wrapping the posed resting body for crisp hover/click petting
+        // Generous invisible click hitbox wrapping both sleeping and standing/jumping Husky
         this.hitProxy = new THREE.Mesh(
-            new THREE.BoxGeometry(0.46, 0.58, 1.12),
+            new THREE.BoxGeometry(1.45, 1.55, 1.75),
             new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 })
         )
-        this.hitProxy.position.set(0, 0.29, 0.08)
+        this.hitProxy.position.set(0.05, 0.58, 0.08)
         this.hitProxy.name = 'huskyHitProxy'
         this.group.add(this.hitProxy)
 
-        this.group.add(this.root)
-        this.group.position.set(this.placement.x, this.placement.y, this.placement.z)
-        this.group.rotation.y = -Math.PI * 0.36
+        this.group.position.set(this.placement.x, this.placement.y, this.placement.z - 0.06)
+        this.group.rotation.y = -Math.PI * 0.44
     }
 
     /**
-     * Triggered when the visitor clicks/pets the Husky in the room.
+     * Crisp dark glassmorphic "Ruff!" bubble matching the room's HUD palette.
+     */
+    setBarkBubble() {
+        const canvas = document.createElement('canvas')
+        canvas.width = 256
+        canvas.height = 128
+        const ctx = canvas.getContext('2d')
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.fillStyle = 'rgba(18, 14, 26, 0.90)'
+        ctx.strokeStyle = 'rgba(255, 86, 150, 0.85)'
+        ctx.lineWidth = 4
+        ctx.beginPath()
+        const x = 32, y = 20, w = 192, h = 76, r = 36
+        ctx.moveTo(x + r, y)
+        ctx.lineTo(x + w - r, y)
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+        ctx.lineTo(x + w, y + h - r)
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+        ctx.lineTo(x + r, y + h)
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+        ctx.lineTo(x, y + r)
+        ctx.quadraticCurveTo(x, y, x + r, y)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+
+        ctx.font = 'bold 38px "Plus Jakarta Sans", sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText('Ruff!', 128, 58)
+
+        const tex = new THREE.CanvasTexture(canvas)
+        tex.encoding = THREE.sRGBEncoding
+        this.barkBubble = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: tex,
+                transparent: true,
+                opacity: 0,
+                depthTest: false,
+                depthWrite: false
+            })
+        )
+        this.barkBubble.renderOrder = 999
+        this.barkBubble.scale.set(0.92, 0.46, 1)
+        this.barkBubble.position.set(0.08, 1.54, 0.14)
+        this.barkBubble.visible = false
+        this.group.add(this.barkBubble)
+    }
+
+    /**
+     * Synthesizes a realistic chesty two-syllable Husky "Ruff! Ruff!" bark via Web Audio API.
+     */
+    playBarkSound() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext
+            if (!AudioCtx) return
+            if (!this.audioCtx) {
+                this.audioCtx = new AudioCtx()
+            }
+            if (this.audioCtx.state === 'suspended') {
+                this.audioCtx.resume()
+            }
+
+            const ctx = this.audioCtx
+            const now = ctx.currentTime
+
+            const triggerBark = (start, fPeak, fEnd) => {
+                const dur = 0.14
+
+                // Chesty vocal cord pulse
+                const osc = ctx.createOscillator()
+                osc.type = 'sawtooth'
+                osc.frequency.setValueAtTime(fPeak * 0.72, start)
+                osc.frequency.exponentialRampToValueAtTime(fPeak, start + 0.028)
+                osc.frequency.exponentialRampToValueAtTime(fEnd, start + dur)
+
+                const throatFilter = ctx.createBiquadFilter()
+                throatFilter.type = 'bandpass'
+                throatFilter.frequency.setValueAtTime(560, start)
+                throatFilter.frequency.exponentialRampToValueAtTime(310, start + dur)
+                throatFilter.Q.value = 2.4
+
+                const vGain = ctx.createGain()
+                vGain.gain.setValueAtTime(0.001, start)
+                vGain.gain.linearRampToValueAtTime(0.28, start + 0.02)
+                vGain.gain.exponentialRampToValueAtTime(0.001, start + dur)
+
+                osc.connect(throatFilter)
+                throatFilter.connect(vGain)
+                vGain.connect(ctx.destination)
+                osc.start(start)
+                osc.stop(start + dur + 0.01)
+
+                // Breathy snout puff ("rff")
+                const nLen = Math.floor(ctx.sampleRate * 0.11)
+                const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate)
+                const ch = nBuf.getChannelData(0)
+                for (let i = 0; i < nLen; i++) ch[i] = Math.random() * 2 - 1
+                const nSrc = ctx.createBufferSource()
+                nSrc.buffer = nBuf
+
+                const nFilter = ctx.createBiquadFilter()
+                nFilter.type = 'bandpass'
+                nFilter.frequency.setValueAtTime(920, start)
+                nFilter.Q.value = 1.6
+
+                const nGain = ctx.createGain()
+                nGain.gain.setValueAtTime(0.001, start)
+                nGain.gain.linearRampToValueAtTime(0.11, start + 0.015)
+                nGain.gain.exponentialRampToValueAtTime(0.001, start + 0.11)
+
+                nSrc.connect(nFilter)
+                nFilter.connect(nGain)
+                nGain.connect(ctx.destination)
+                nSrc.start(start)
+            }
+
+            triggerBark(now + 0.02, 310, 145)
+            triggerBark(now + 0.23, 345, 155)
+        } catch {
+            // Audio unavailable or blocked cleanly
+        }
+    }
+
+    /**
+     * Wakes the sleeping Husky: stands up, performs small joyful jumps, shows "Ruff!", and barks.
      */
     pet() {
-        this.happyTimer = 3.0
+        this.excitedTimer = 4.6
+        this.bubbleTimer = 3.2
+        this.jumpClock = 0
+        this.playBarkSound()
     }
 
     applyAdditiveEuler(boneName, rx, ry, rz) {
         const bone = this.bones[boneName]
-        const base = this.restPose[boneName]
-        if (!bone || !base) return
+        if (!bone) return
         const delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz))
-        bone.quaternion.copy(base.quat).multiply(delta)
+        bone.quaternion.multiply(delta)
     }
 
     update() {
@@ -374,50 +589,142 @@ export default class Husky {
         const dt = Math.min((this.time.delta || 16) * 0.001, 0.05)
         const t = this.time.elapsed * 0.001
 
-        if (this.happyTimer > 0) this.happyTimer = Math.max(0, this.happyTimer - dt)
-        const excited = this.happyTimer > 0 ? Math.min(1, this.happyTimer / 0.7) : 0
-
-        // Sync room Day/Night shader lighting
+        // Sync room lighting & eyes with Day/Night shader (balanced so coat matches cushion ambient levels)
         const nightVal = this.world?.baked?.model?.material?.uniforms?.uNightMix?.value ?? 1.0
-        for (const mat of this.materials) {
-            mat.uniforms.uNightMix.value = nightVal
+        if (this.deskFillLight) this.deskFillLight.intensity = THREE.MathUtils.lerp(0.18, 0.62, nightVal)
+        if (this.tvFillLight) this.tvFillLight.intensity = THREE.MathUtils.lerp(0.20, 0.72, nightVal)
+        if (this.hemiLight) this.hemiLight.intensity = THREE.MathUtils.lerp(1.05, 0.72, nightVal)
+        if (this.keyLight) this.keyLight.intensity = THREE.MathUtils.lerp(0.85, 0.55, nightVal)
+        for (const em of this.eyeMaterials) {
+            em.uniforms.uNightMix.value = nightVal
         }
 
-        // 1. Subtle natural ribcage breathing + happy chest shift when petted
-        const breath = Math.sin(t * 1.9)
-        const bodyBase = this.restPose['Body']
-        if (this.bones['Body'] && bodyBase) {
-            this.bones['Body'].position.z = bodyBase.pos.z + breath * 0.00018 + excited * Math.abs(Math.sin(t * 9.0)) * 0.00025
+        // State machine: Sleeping (default, wakeBlend=0) <-> Standing & Jumping (clicked, wakeBlend=1)
+        const isWaking = this.excitedTimer > 0
+        if (this.excitedTimer > 0) {
+            this.excitedTimer = Math.max(0, this.excitedTimer - dt)
+            this.jumpClock += dt
         }
-        this.applyAdditiveEuler('Torso2', breath * 0.025, 0, 0)
-        this.applyAdditiveEuler('Torso3', -breath * 0.03, 0, 0)
+        if (this.bubbleTimer > 0) {
+            this.bubbleTimer = Math.max(0, this.bubbleTimer - dt)
+        }
 
-        // 2. Smooth multi-joint skeletal tail wag (relaxed curl idle -> playful fast wag when petted)
-        const wagFreq = THREE.MathUtils.lerp(2.2, 13.5, excited)
-        const wagAmp = THREE.MathUtils.lerp(0.06, 0.28, excited)
-        const wag = Math.sin(t * wagFreq) * wagAmp
-        const wagTrail = Math.sin(t * wagFreq - 0.65) * wagAmp * 0.85
-        this.applyAdditiveEuler('Tail1', 0, wag * 0.45, wag * 0.5)
-        this.applyAdditiveEuler('Tail2', 0, wag * 0.6, wag * 0.7)
-        this.applyAdditiveEuler('Tail3', 0, wagTrail * 0.7, wagTrail * 0.8)
-        this.applyAdditiveEuler('Tail4', 0, wagTrail * 0.6, wagTrail * 0.7)
-        this.applyAdditiveEuler('Tail5', 0, wagTrail * 0.5, wagTrail * 0.55)
+        const targetWake = isWaking ? 1.0 : 0.0
+        const blendRate = isWaking ? Math.min(1, dt * 7.5) : Math.min(1, dt * 2.4)
+        this.wakeBlend += (targetWake - this.wakeBlend) * blendRate
 
-        // 3. Natural head breathing, gentle room glance & friendly tilt when petted
-        const neckPitch = -breath * 0.025 - 0.14 * excited
-        const neckYaw = Math.sin(t * 0.55) * 0.05 + 0.14 * excited
-        this.applyAdditiveEuler('Neck1', neckPitch, neckYaw, 0.08 * excited)
-        this.applyAdditiveEuler('Head', -breath * 0.02 - 0.10 * excited, Math.sin(t * 0.55 - 0.4) * 0.04, 0.18 * excited)
+        // 1. Slerp all bones cleanly between Sleep Pose and Standing Pose
+        for (const [name, sleepTr] of Object.entries(this.sleepPose)) {
+            const bone = this.bones[name]
+            const standTr = this.standPose[name]
+            if (!bone || !standTr) continue
+            bone.position.lerpVectors(sleepTr.pos, standTr.pos, this.wakeBlend)
+            bone.quaternion.slerpQuaternions(sleepTr.quat, standTr.quat, this.wakeBlend)
+        }
 
-        // 4. Occasional subtle ear flick & attentive perk when petted
-        const earTwitch = Math.pow(Math.max(0, Math.sin(t * 1.1)), 28) * Math.sin(t * 26.0) * 0.14
-        this.applyAdditiveEuler('Ear1.L', 0.12 * excited, 0, -0.08 * excited + earTwitch)
-        this.applyAdditiveEuler('Ear1.R', 0.12 * excited, 0, 0.08 * excited - earTwitch * 0.35)
+        // 2. Compute lively layered animations based on current wake state
+        const sleepWeight = 1.0 - this.wakeBlend
+        const excitedWeight = this.wakeBlend
+
+        // Clear visible breathing cycle (deep rhythmic chest rise/fall while sleeping; panting when excited)
+        const breathFreq = THREE.MathUtils.lerp(1.9, 6.2, excitedWeight)
+        const breath = Math.sin(t * breathFreq)
+        if (this.bones['JNT_chest']) {
+            this.bones['JNT_chest'].position.y += breath * THREE.MathUtils.lerp(1.25, 0.45, excitedWeight)
+        }
+        const ribExpand = 1.0 + breath * THREE.MathUtils.lerp(0.065, 0.035, excitedWeight)
+        if (this.bones['JNT_breathingL']) this.bones['JNT_breathingL'].scale.setScalar(ribExpand)
+        if (this.bones['JNT_breathingR']) this.bones['JNT_breathingR'].scale.setScalar(ribExpand)
+
+        // Subtle head dream rise while sleeping + playful head bounce while awake
+        if (sleepWeight > 0.05) {
+            this.applyAdditiveEuler('JNT_neck01', 0, 0, breath * 0.035 * sleepWeight)
+            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 0.6) * 0.02 * sleepWeight, breath * -0.02 * sleepWeight)
+        }
+
+        // Small happy jumps while standing awake (~4 cheerful bounces over ~2.6s after waking up)
+        let hopY = 0
+        if (excitedWeight > 0.4 && this.jumpClock > 0.18 && this.jumpClock < 3.0) {
+            const hopPhase = (this.jumpClock - 0.18) * Math.PI * 3.1
+            const s = Math.abs(Math.sin(hopPhase))
+            hopY = Math.pow(s, 0.85) * 0.22 * excitedWeight
+            // Expressive jump stretch: nose lifts on peak, knees tuck slightly in mid-air
+            const airRatio = Math.min(1, hopY / 0.22)
+            this.applyAdditiveEuler('JNT_L_foreleg01', 0, 0, -0.22 * airRatio)
+            this.applyAdditiveEuler('JNT_R_foreleg01', 0, 0, -0.22 * airRatio)
+            this.applyAdditiveEuler('JNT_L_hindleg01', 0, 0, 0.18 * airRatio)
+            this.applyAdditiveEuler('JNT_R_hindleg01', 0, 0, 0.18 * airRatio)
+            this.applyAdditiveEuler('JNT_head', 0, 0.10 * Math.sin(hopPhase * 0.5), 0.14 * airRatio)
+        } else if (excitedWeight > 0.2) {
+            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.10 * excitedWeight, 0.12 * excitedWeight)
+        }
+
+        this.root.position.y = this.baseRootY + hopY
+        if (this.shadowPlane) {
+            const shadowScale = 1.0 - hopY * 0.65
+            this.shadowPlane.scale.setScalar(shadowScale)
+            this.shadowPlane.material.opacity = Math.max(0.25, 1.0 - hopY * 2.2)
+        }
+
+        // Tail animation: cozy gentle tail-tip twitch in sleep -> fast joyful wag when awake & jumping
+        const tailFreq = THREE.MathUtils.lerp(1.4, 14.5, excitedWeight)
+        const tailAmp = THREE.MathUtils.lerp(0.035, 0.24, excitedWeight)
+        const tailJoints = ['JNT_tail01', 'JNT_tail02', 'JNT_tail03', 'JNT_tail04', 'JNT_tail05', 'JNT_tail06']
+        tailJoints.forEach((jn, i) => {
+            const w = Math.sin(t * tailFreq - i * 0.35) * tailAmp * (1.0 - i * 0.06)
+            this.applyAdditiveEuler(jn, 0, w, w * 0.25)
+        })
+
+        // Eyelid blink while awake (keep closed during sleep via sleepPose)
+        if (excitedWeight > 0.3) {
+            this.blinkTimer -= dt
+            let blink = 0
+            if (this.blinkTimer <= 0) {
+                if (this.blinkTimer > -0.16) {
+                    blink = Math.sin(((-this.blinkTimer) / 0.16) * Math.PI)
+                } else {
+                    this.blinkTimer = 2.4 + Math.random() * 2.2
+                }
+            }
+            if (blink > 0) {
+                this.applyAdditiveEuler('JNT_L_UpperEyelid_ctrl', 0, 0, -blink * 0.45 * excitedWeight)
+                this.applyAdditiveEuler('JNT_R_UpperEyelid_ctrl', 0, 0, -blink * 0.45 * excitedWeight)
+            }
+        }
+
+        // Attentive periodic ear twitch (both sleeping dreams and awake curiosity)
+        const earTwitch = Math.pow(Math.max(0, Math.sin(t * 0.9)), 30) * Math.sin(t * 25.0) * 0.14
+        this.applyAdditiveEuler('JNT_L_ear01', 0, 0, earTwitch)
+        this.applyAdditiveEuler('JNT_R_ear01', 0, 0, -earTwitch * 0.4)
+
+        // Floating "Ruff!" bubble above head while woken/barking
+        if (this.barkBubble) {
+            if (this.bubbleTimer > 0) {
+                this.barkBubble.visible = true
+                const elapsed = 3.2 - this.bubbleTimer
+                const alpha = elapsed < 0.15
+                    ? elapsed / 0.15
+                    : this.bubbleTimer < 0.45
+                        ? this.bubbleTimer / 0.45
+                        : 1
+                this.barkBubble.material.opacity = Math.max(0, Math.min(1, alpha))
+                this.barkBubble.position.y = 1.54 + hopY + Math.sin(t * 6.0) * 0.03
+            } else {
+                this.barkBubble.visible = false
+                this.barkBubble.material.opacity = 0
+            }
+        }
     }
 
     destroy() {
-        for (const mat of this.materials) {
-            mat.dispose()
+        if (this.coatMaterial) this.coatMaterial.dispose()
+        for (const em of this.eyeMaterials) em.dispose()
+        for (const l of this.lights) {
+            this.scene.remove(l)
+            if (l.dispose) l.dispose()
+        }
+        if (this.audioCtx && this.audioCtx.close) {
+            this.audioCtx.close().catch(() => {})
         }
     }
 }

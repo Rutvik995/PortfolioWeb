@@ -34,12 +34,15 @@ export default class TopChair
 
     update()
     {
-        const isLaptopView = this.experience.navigation?.currentSectionName === 'experience' || 
-                             this.experience.navigation?.currentSectionName === 'macScreen';
+        const section = this.experience.navigation?.currentSectionName;
+        const holdChairStill = section === 'experience' ||
+                               section === 'macScreen' ||
+                               section === 'husky' ||
+                               section === 'dog';
 
-        // When viewing the laptop, keep the chair squarely facing the PC monitor (max X <= 1.57) clear of the laptop view
-        const targetRot = isLaptopView 
-            ? 0.0 
+        // When viewing the laptop or Husky, keep the chair squarely facing the PC monitor (max X <= 1.57) clear of the view
+        const targetRot = holdChairStill
+            ? 0.0
             : Math.sin(this.time.elapsed * 0.0005) * 0.5;
 
         // Smoothly interpolate towards target rotation

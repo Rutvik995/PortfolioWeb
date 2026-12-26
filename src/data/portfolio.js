@@ -98,6 +98,21 @@ export const portfolioData = {
       size: [4.16, 2.34],
       normal: [-0.92, 0.12, 0.37],
       padding: 1.18
+    },
+    husky: {
+      name: "husky",
+      alias: "dog",
+      look: [3.84, 0.68, -1.78], // Sculpted Husky resting on floor dog bed (room above head for Ruff! bubble & jumps)
+      size: [1.55, 1.15],
+      normal: [-0.58, 0.40, 0.71], // Clear diagonal aisle unobstructed by gaming chair, desk, Switch, or table
+      padding: 1.18
+    },
+    dog: {
+      name: "dog",
+      look: [3.84, 0.68, -1.78],
+      size: [1.55, 1.15],
+      normal: [-0.58, 0.40, 0.71],
+      padding: 1.18
     }
   },
 
