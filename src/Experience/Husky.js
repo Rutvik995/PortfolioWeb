@@ -560,24 +560,24 @@ export default class Husky {
                 nSrc.start(start)
             }
 
-            triggerBark(now + 0.24, 315, 145)
-            triggerBark(now + 0.80, 345, 155)
-            triggerBark(now + 1.36, 330, 150)
+            triggerBark(now + 0.36, 315, 145)
+            triggerBark(now + 1.00, 345, 155)
+            triggerBark(now + 1.64, 330, 150)
         } catch {
             // Audio unavailable or blocked cleanly
         }
     }
 
     /**
-     * Wakes the sleeping Husky: stands up, performs 3 joyful jumps with 3 "Ruff!" barks, then returns to sleep.
+     * Wakes the sleeping Husky: stands up, performs 3 natural crouching jumps with 3 "Ruff!" barks, then returns to sleep.
      */
     pet() {
         // Prevent overlapping clicks from queuing more than 3 jumps and 3 barks
-        if (this.excitedTimer > 0 && this.jumpClock < 2.05) {
+        if (this.excitedTimer > 0 && this.jumpClock < 2.20) {
             return
         }
-        this.excitedTimer = 2.85
-        this.bubbleTimer = 1.90
+        this.excitedTimer = 3.05
+        this.bubbleTimer = 2.12
         this.jumpClock = 0
         this.playBarkSound()
     }
@@ -648,9 +648,9 @@ export default class Husky {
             this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 0.6) * 0.02 * sleepWeight, breath * -0.02 * sleepWeight)
         }
 
-        // Strictly 3 happy jumps with 3 synchronized "Ruff!" pulses, no more than 3
-        const jumpStart = 0.22
-        const jumpPeriod = 0.56
+        // Strictly 3 natural canine jumps (crouch anticipation -> parabolic hop -> cushioned landing) + 3 "Ruff!" barks
+        const jumpStart = 0.20
+        const jumpPeriod = 0.64
         const jumpCount = 3
         const jumpEnd = jumpStart + jumpCount * jumpPeriod
 
@@ -662,24 +662,90 @@ export default class Husky {
             activeCycleFrac = hopCycle - Math.floor(hopCycle)
 
             if (excitedWeight > 0.35) {
-                const hopPhase = activeCycleFrac * Math.PI
-                hopY = Math.pow(Math.max(0, Math.sin(hopPhase)), 0.85) * 0.22 * excitedWeight
-                const airRatio = Math.min(1, hopY / 0.22)
-                this.applyAdditiveEuler('JNT_L_foreleg01', 0, 0, -0.22 * airRatio)
-                this.applyAdditiveEuler('JNT_R_foreleg01', 0, 0, -0.22 * airRatio)
-                this.applyAdditiveEuler('JNT_L_hindleg01', 0, 0, 0.18 * airRatio)
-                this.applyAdditiveEuler('JNT_R_hindleg01', 0, 0, 0.18 * airRatio)
-                this.applyAdditiveEuler('JNT_head', 0, 0.08 * Math.sin(hopPhase), 0.14 * airRatio)
+                const p = activeCycleFrac
+                let crouch = 0
+                let pitchUp = 0
+                let airTuck = 0
+                let pushKick = 0
+                let barkPop = 0
+                let earLag = 0
+
+                if (p < 0.22) {
+                    // Phase A: Coiled spring anticipation while paws remain planted on cushion
+                    crouch = Math.sin((p / 0.22) * Math.PI)
+                    pitchUp = -0.06 * crouch
+                } else if (p < 0.68) {
+                    // Phase B: Parabolic front-first playful bark hop (~11.5cm realistic bound)
+                    const a = (p - 0.22) / 0.46
+                    const arc = 4 * a * (1 - a)
+                    hopY = arc * 0.115 * excitedWeight
+                    pitchUp = (a < 0.58
+                        ? Math.sin((a / 0.58) * Math.PI) * 0.20
+                        : -Math.sin(((a - 0.58) / 0.42) * Math.PI * 0.85) * 0.12) * excitedWeight
+                    airTuck = Math.pow(arc, 0.85) * excitedWeight
+                    pushKick = Math.max(0, 1 - a * 3.4) * excitedWeight
+                    barkPop = Math.sin(Math.min(1, Math.max(0, (a - 0.05) / 0.75)) * Math.PI) * excitedWeight
+                    earLag = -0.10 * arc * excitedWeight
+                } else {
+                    // Phase C: Front-first landing shock absorption & rebound
+                    const l = (p - 0.68) / 0.32
+                    const squash = Math.sin(l * Math.PI)
+                    crouch = squash * 0.90
+                    pitchUp = -0.08 * squash
+                    earLag = 0.24 * squash
+                }
+
+                const cW = crouch * excitedWeight
+                if (this.bones['JNT_chest']) {
+                    this.bones['JNT_chest'].position.y -= cW * 4.2
+                }
+                this.applyAdditiveEuler('JNT_chest', 0, 0, -pitchUp)
+                this.applyAdditiveEuler('JNT_spine01', 0, 0, pitchUp * 0.24)
+                this.applyAdditiveEuler('JNT_spine02', 0, 0, pitchUp * 0.20)
+                this.applyAdditiveEuler('JNT_hips', 0, 0, pitchUp * 0.18 + cW * 0.09)
+
+                // Joint-verified foreleg flexion (folds elbows/wrists cleanly during crouch & air-tuck)
+                const f1 = 0.36 * cW - 0.24 * airTuck
+                const f2 = 0.46 * cW - 0.42 * airTuck
+                const f3 = -0.34 * cW + 0.32 * airTuck
+                this.applyAdditiveEuler('JNT_L_foreleg01', 0, 0, f1)
+                this.applyAdditiveEuler('JNT_L_foreleg02', 0, 0, f2)
+                this.applyAdditiveEuler('JNT_L_foreleg03', 0, 0, f3)
+                this.applyAdditiveEuler('JNT_R_foreleg01', 0, 0, f1)
+                this.applyAdditiveEuler('JNT_R_foreleg02', 0, 0, f2)
+                this.applyAdditiveEuler('JNT_R_foreleg03', 0, 0, f3)
+
+                // Joint-verified hindleg coil -> push-off extension -> airborne tuck
+                const h1 = -0.38 * cW + 0.28 * pushKick - 0.20 * airTuck
+                const h2 = -0.40 * cW - 0.14 * pushKick - 0.32 * airTuck
+                const h3 = 0.34 * cW - 0.10 * pushKick + 0.28 * airTuck
+                this.applyAdditiveEuler('JNT_L_hindleg01', 0, 0, h1)
+                this.applyAdditiveEuler('JNT_L_hindleg02', 0, 0, h2)
+                this.applyAdditiveEuler('JNT_L_hindleg03', 0, 0, h3)
+                this.applyAdditiveEuler('JNT_R_hindleg01', 0, 0, h1)
+                this.applyAdditiveEuler('JNT_R_hindleg02', 0, 0, h2)
+                this.applyAdditiveEuler('JNT_R_hindleg03', 0, 0, h3)
+
+                // Expressive gaze stabilization, ear follow-through, and muzzle bark lift
+                this.applyAdditiveEuler('JNT_neck01', 0, 0, -pitchUp * 0.30 + 0.08 * barkPop)
+                this.applyAdditiveEuler('JNT_head', 0, 0.06 * barkPop, 0.06 * barkPop - 0.05 * cW)
+                this.applyAdditiveEuler('JNT_L_ear01', 0, 0, -earLag)
+                this.applyAdditiveEuler('JNT_R_ear01', 0, 0, -earLag)
+                this.applyAdditiveEuler('JNT_L_Babine', 0, 0, 0.22 * barkPop)
+                this.applyAdditiveEuler('JNT_R_Babine', 0, 0, 0.22 * barkPop)
+                this.applyAdditiveEuler('JNT_L_Eyebrow_ctrl', 0, 0, 0.16 * barkPop)
+                this.applyAdditiveEuler('JNT_R_Eyebrow_ctrl', 0, 0, 0.16 * barkPop)
             }
         } else if (excitedWeight > 0.2) {
-            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.10 * excitedWeight, 0.12 * excitedWeight)
+            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.08 * excitedWeight, 0.08 * excitedWeight)
         }
 
-        this.root.position.y = this.baseRootY + hopY
+        const groundRootY = THREE.MathUtils.lerp(this.baseRootY, -0.165 * this.scale, this.wakeBlend)
+        this.root.position.y = groundRootY + hopY
         if (this.shadowPlane) {
-            const shadowScale = 1.0 - hopY * 0.65
+            const shadowScale = 1.0 - hopY * 1.4
             this.shadowPlane.scale.setScalar(shadowScale)
-            this.shadowPlane.material.opacity = Math.max(0.25, 1.0 - hopY * 2.2)
+            this.shadowPlane.material.opacity = Math.max(0.22, 1.0 - hopY * 3.8)
         }
 
         // Tail animation: cozy gentle tail-tip twitch in sleep -> fast joyful wag when awake & jumping
@@ -713,10 +779,10 @@ export default class Husky {
         this.applyAdditiveEuler('JNT_L_ear01', 0, 0, earTwitch)
         this.applyAdditiveEuler('JNT_R_ear01', 0, 0, -earTwitch * 0.4)
 
-        // Floating "Ruff!" bubble pulses strictly 3 times in sync with the 3 jumps & 3 barks
+        // Floating "Ruff!" bubble pulses strictly 3 times right on takeoff/bark across the 3 jumps
         if (this.barkBubble) {
-            if (this.bubbleTimer > 0 && activeCycleFrac >= 0 && activeCycleFrac < 0.80) {
-                const p = activeCycleFrac / 0.80
+            if (this.bubbleTimer > 0 && activeCycleFrac >= 0.20 && activeCycleFrac < 0.86) {
+                const p = (activeCycleFrac - 0.20) / 0.66
                 const alpha = p < 0.15
                     ? p / 0.15
                     : p > 0.78
