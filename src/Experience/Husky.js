@@ -28,9 +28,15 @@ export default class Husky {
 
         this.excitedTimer = 0
         this.bubbleTimer = 0
+        this.wakeProgress = 0
         this.wakeBlend = 0
         this.jumpClock = 0
         this.blinkTimer = 3.0
+        this.breathPhase = 0
+        this.tailPhase = 0
+        this._tmpQuat = new THREE.Quaternion()
+        this._tmpEuler = new THREE.Euler()
+        this._tailJoints = ['JNT_tail01', 'JNT_tail02', 'JNT_tail03', 'JNT_tail04', 'JNT_tail05', 'JNT_tail06']
         this.scale = 1.42
         this.baseRootY = -0.125 * this.scale
 
@@ -576,7 +582,7 @@ export default class Husky {
         if (this.excitedTimer > 0 && this.jumpClock < 2.20) {
             return
         }
-        this.excitedTimer = 3.05
+        this.excitedTimer = 2.42
         this.bubbleTimer = 2.12
         this.jumpClock = 0
         this.playBarkSound()
@@ -585,8 +591,9 @@ export default class Husky {
     applyAdditiveEuler(boneName, rx, ry, rz) {
         const bone = this.bones[boneName]
         if (!bone) return
-        const delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz))
-        bone.quaternion.multiply(delta)
+        this._tmpEuler.set(rx, ry, rz)
+        this._tmpQuat.setFromEuler(this._tmpEuler)
+        bone.quaternion.multiply(this._tmpQuat)
     }
 
     update() {
@@ -605,7 +612,7 @@ export default class Husky {
             em.uniforms.uNightMix.value = nightVal
         }
 
-        // State machine: Sleeping (default, wakeBlend=0) <-> Standing & Jumping (clicked, wakeBlend=1)
+        // State machine: Sleeping (default, wakeProgress=0) <-> Awake & Jumping (clicked, wakeProgress=1)
         const isWaking = this.excitedTimer > 0
         if (this.excitedTimer > 0) {
             this.excitedTimer = Math.max(0, this.excitedTimer - dt)
@@ -615,26 +622,51 @@ export default class Husky {
             this.bubbleTimer = Math.max(0, this.bubbleTimer - dt)
         }
 
-        const targetWake = isWaking ? 1.0 : 0.0
-        const blendRate = isWaking ? Math.min(1, dt * 7.5) : Math.min(1, dt * 2.4)
-        this.wakeBlend += (targetWake - this.wakeBlend) * blendRate
+        // Linear progress ramped smoothly via cubic smoothstep: crisp 0.24s stand-up, silky 1.15s lie-down
+        if (isWaking) {
+            this.wakeProgress = Math.min(1, this.wakeProgress + dt / 0.24)
+        } else {
+            this.wakeProgress = Math.max(0, this.wakeProgress - dt / 1.15)
+        }
 
-        // 1. Slerp all bones cleanly between Sleep Pose and Standing Pose
+        const smoothstep = (x) => {
+            const v = Math.max(0, Math.min(1, x))
+            return v * v * (3 - 2 * v)
+        }
+        this.wakeBlend = smoothstep(this.wakeProgress)
+        // Staged easing: limbs fold gently ahead of chest drop so front paws glide cleanly across cushion
+        const foldW = smoothstep((this.wakeProgress - 0.14) / 0.86)
+        const chestW = smoothstep(this.wakeProgress * 1.08)
+        const midBend = Math.sin(this.wakeBlend * Math.PI)
+
+        // 1. Slerp all bones cleanly with staged timing between Sleep Pose and Standing Pose
         for (const [name, sleepTr] of Object.entries(this.sleepPose)) {
             const bone = this.bones[name]
             const standTr = this.standPose[name]
             if (!bone || !standTr) continue
-            bone.position.lerpVectors(sleepTr.pos, standTr.pos, this.wakeBlend)
-            bone.quaternion.slerpQuaternions(sleepTr.quat, standTr.quat, this.wakeBlend)
+            const w = name === 'JNT_chest' ? chestW : name.includes('leg') ? foldW : this.wakeBlend
+            bone.position.lerpVectors(sleepTr.pos, standTr.pos, w)
+            bone.quaternion.slerpQuaternions(sleepTr.quat, standTr.quat, w)
         }
 
-        // 2. Compute lively layered animations based on current wake state
+        // Natural mid-transition elbow/knee fold while rising or curling back onto the bed
+        if (midBend > 0.001) {
+            this.applyAdditiveEuler('JNT_L_foreleg02', 0, 0, 0.55 * midBend)
+            this.applyAdditiveEuler('JNT_R_foreleg02', 0, 0, 0.55 * midBend)
+            this.applyAdditiveEuler('JNT_L_hindleg02', 0, 0, -0.52 * midBend)
+            this.applyAdditiveEuler('JNT_R_hindleg02', 0, 0, -0.52 * midBend)
+        }
+
+        // 2. Compute lively layered animations with continuous integrated phase (prevents freq-modulation jitter!)
         const sleepWeight = 1.0 - this.wakeBlend
         const excitedWeight = this.wakeBlend
+        const headSleepWeight = smoothstep((0.28 - this.wakeProgress) / 0.28)
+        const headWakeWeight = smoothstep((this.wakeProgress - 0.72) / 0.28)
 
         // Clear visible breathing cycle (deep rhythmic chest rise/fall while sleeping; panting when excited)
-        const breathFreq = THREE.MathUtils.lerp(1.9, 6.2, excitedWeight)
-        const breath = Math.sin(t * breathFreq)
+        const breathFreq = THREE.MathUtils.lerp(1.9, 5.2, excitedWeight)
+        this.breathPhase += dt * breathFreq
+        const breath = Math.sin(this.breathPhase)
         if (this.bones['JNT_chest']) {
             this.bones['JNT_chest'].position.y += breath * THREE.MathUtils.lerp(1.25, 0.45, excitedWeight)
         }
@@ -642,10 +674,10 @@ export default class Husky {
         if (this.bones['JNT_breathingL']) this.bones['JNT_breathingL'].scale.setScalar(ribExpand)
         if (this.bones['JNT_breathingR']) this.bones['JNT_breathingR'].scale.setScalar(ribExpand)
 
-        // Subtle head dream rise while sleeping + playful head bounce while awake
-        if (sleepWeight > 0.05) {
-            this.applyAdditiveEuler('JNT_neck01', 0, 0, breath * 0.035 * sleepWeight)
-            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 0.6) * 0.02 * sleepWeight, breath * -0.02 * sleepWeight)
+        // Subtle head dream rise strictly once settled in sleep
+        if (headSleepWeight > 0.01) {
+            this.applyAdditiveEuler('JNT_neck01', 0, 0, breath * 0.035 * headSleepWeight)
+            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 0.6) * 0.02 * headSleepWeight, breath * -0.02 * headSleepWeight)
         }
 
         // Strictly 3 natural canine jumps (crouch anticipation -> parabolic hop -> cushioned landing) + 3 "Ruff!" barks
@@ -736,11 +768,11 @@ export default class Husky {
                 this.applyAdditiveEuler('JNT_L_Eyebrow_ctrl', 0, 0, 0.16 * barkPop)
                 this.applyAdditiveEuler('JNT_R_Eyebrow_ctrl', 0, 0, 0.16 * barkPop)
             }
-        } else if (excitedWeight > 0.2) {
-            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.08 * excitedWeight, 0.08 * excitedWeight)
+        } else if (headWakeWeight > 0.01) {
+            this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.08 * headWakeWeight, 0.08 * headWakeWeight)
         }
 
-        const groundRootY = THREE.MathUtils.lerp(this.baseRootY, -0.165 * this.scale, this.wakeBlend)
+        const groundRootY = THREE.MathUtils.lerp(this.baseRootY, -0.165 * this.scale, this.wakeBlend) + 0.045 * midBend
         this.root.position.y = groundRootY + hopY
         if (this.shadowPlane) {
             const shadowScale = 1.0 - hopY * 1.4
@@ -748,14 +780,14 @@ export default class Husky {
             this.shadowPlane.material.opacity = Math.max(0.22, 1.0 - hopY * 3.8)
         }
 
-        // Tail animation: cozy gentle tail-tip twitch in sleep -> fast joyful wag when awake & jumping
-        const tailFreq = THREE.MathUtils.lerp(1.4, 14.5, excitedWeight)
-        const tailAmp = THREE.MathUtils.lerp(0.035, 0.24, excitedWeight)
-        const tailJoints = ['JNT_tail01', 'JNT_tail02', 'JNT_tail03', 'JNT_tail04', 'JNT_tail05', 'JNT_tail06']
-        tailJoints.forEach((jn, i) => {
-            const w = Math.sin(t * tailFreq - i * 0.35) * tailAmp * (1.0 - i * 0.06)
-            this.applyAdditiveEuler(jn, 0, w, w * 0.25)
-        })
+        // Tail animation using accumulated phase so decelerating from wag -> sleep is 100% silky with zero jitter
+        const tailFreq = THREE.MathUtils.lerp(1.4, 13.5, excitedWeight)
+        const tailAmp = THREE.MathUtils.lerp(0.035, 0.22, excitedWeight)
+        this.tailPhase += dt * tailFreq
+        for (let i = 0; i < this._tailJoints.length; i++) {
+            const w = Math.sin(this.tailPhase - i * 0.35) * tailAmp * (1.0 - i * 0.06)
+            this.applyAdditiveEuler(this._tailJoints[i], 0, w, w * 0.25)
+        }
 
         // Eyelid blink while awake (keep closed during sleep via sleepPose)
         if (excitedWeight > 0.3) {
