@@ -31,7 +31,7 @@ export default class Husky {
         this.wakeBlend = 0
         this.jumpClock = 0
         this.blinkTimer = 3.0
-        this.scale = 1.48
+        this.scale = 1.42
         this.baseRootY = -0.125 * this.scale
 
         this.setPlacementFromBed()
@@ -379,11 +379,12 @@ export default class Husky {
                 JNT_head: [0, 0.12, -0.10],
                 JNT_L_ear01: [0, 0.06, 0.14],
                 JNT_R_ear01: [0, -0.06, 0.14],
-                JNT_tail01: [0, 0, 0.08],
-                JNT_tail02: [0, 0, 0.12],
-                JNT_tail03: [0, 0, 0.14],
-                JNT_tail04: [0, 0, 0.14],
-                JNT_tail05: [0, 0, 0.10],
+                JNT_tail01: [0, 0.28, -0.10],
+                JNT_tail02: [0, 0.30, 0.12],
+                JNT_tail03: [0, 0.28, 0.16],
+                JNT_tail04: [0, 0.24, 0.16],
+                JNT_tail05: [0, 0.20, 0.12],
+                JNT_tail06: [0, 0.14, 0.08],
                 JNT_L_foreleg01: [0, 0, -0.06],
                 JNT_R_foreleg01: [0, 0, -0.06]
             }
@@ -398,9 +399,9 @@ export default class Husky {
             }
         }
 
-        // Larger realistic scale fitting handsomely on the plush bed beside the bone
+        // Balanced scale fitting both sleeping curl and standing jumps cleanly inside the bed & camera frame
         this.root.scale.setScalar(this.scale)
-        this.root.position.set(0.24, this.baseRootY, 0.26)
+        this.root.position.set(0.14, this.baseRootY, 0.10)
         this.group.add(this.root)
 
         // Soft grounding shadow directly under the Husky
@@ -428,15 +429,15 @@ export default class Husky {
 
         // Generous invisible click hitbox wrapping both sleeping and standing/jumping Husky
         this.hitProxy = new THREE.Mesh(
-            new THREE.BoxGeometry(1.45, 1.55, 1.75),
+            new THREE.BoxGeometry(1.45, 1.65, 1.75),
             new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 })
         )
-        this.hitProxy.position.set(0.05, 0.58, 0.08)
+        this.hitProxy.position.set(0.02, 0.65, 0.04)
         this.hitProxy.name = 'huskyHitProxy'
         this.group.add(this.hitProxy)
 
-        this.group.position.set(this.placement.x, this.placement.y, this.placement.z - 0.06)
-        this.group.rotation.y = -Math.PI * 0.44
+        this.group.position.set(this.placement.x - 0.08, this.placement.y, this.placement.z - 0.06)
+        this.group.rotation.y = -Math.PI * 0.34
     }
 
     /**
@@ -486,7 +487,7 @@ export default class Husky {
         )
         this.barkBubble.renderOrder = 999
         this.barkBubble.scale.set(0.92, 0.46, 1)
-        this.barkBubble.position.set(0.08, 1.54, 0.14)
+        this.barkBubble.position.set(0.06, 1.36, 0.14)
         this.barkBubble.visible = false
         this.group.add(this.barkBubble)
     }
@@ -708,7 +709,7 @@ export default class Husky {
                         ? this.bubbleTimer / 0.45
                         : 1
                 this.barkBubble.material.opacity = Math.max(0, Math.min(1, alpha))
-                this.barkBubble.position.y = 1.54 + hopY + Math.sin(t * 6.0) * 0.03
+                this.barkBubble.position.y = 1.36 + hopY + Math.sin(t * 6.0) * 0.03
             } else {
                 this.barkBubble.visible = false
                 this.barkBubble.material.opacity = 0
