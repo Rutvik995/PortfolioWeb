@@ -560,19 +560,24 @@ export default class Husky {
                 nSrc.start(start)
             }
 
-            triggerBark(now + 0.02, 310, 145)
-            triggerBark(now + 0.23, 345, 155)
+            triggerBark(now + 0.24, 315, 145)
+            triggerBark(now + 0.80, 345, 155)
+            triggerBark(now + 1.36, 330, 150)
         } catch {
             // Audio unavailable or blocked cleanly
         }
     }
 
     /**
-     * Wakes the sleeping Husky: stands up, performs small joyful jumps, shows "Ruff!", and barks.
+     * Wakes the sleeping Husky: stands up, performs 3 joyful jumps with 3 "Ruff!" barks, then returns to sleep.
      */
     pet() {
-        this.excitedTimer = 4.6
-        this.bubbleTimer = 3.2
+        // Prevent overlapping clicks from queuing more than 3 jumps and 3 barks
+        if (this.excitedTimer > 0 && this.jumpClock < 2.05) {
+            return
+        }
+        this.excitedTimer = 2.85
+        this.bubbleTimer = 1.90
         this.jumpClock = 0
         this.playBarkSound()
     }
@@ -643,19 +648,29 @@ export default class Husky {
             this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 0.6) * 0.02 * sleepWeight, breath * -0.02 * sleepWeight)
         }
 
-        // Small happy jumps while standing awake (~4 cheerful bounces over ~2.6s after waking up)
+        // Strictly 3 happy jumps with 3 synchronized "Ruff!" pulses, no more than 3
+        const jumpStart = 0.22
+        const jumpPeriod = 0.56
+        const jumpCount = 3
+        const jumpEnd = jumpStart + jumpCount * jumpPeriod
+
         let hopY = 0
-        if (excitedWeight > 0.4 && this.jumpClock > 0.18 && this.jumpClock < 3.0) {
-            const hopPhase = (this.jumpClock - 0.18) * Math.PI * 3.1
-            const s = Math.abs(Math.sin(hopPhase))
-            hopY = Math.pow(s, 0.85) * 0.22 * excitedWeight
-            // Expressive jump stretch: nose lifts on peak, knees tuck slightly in mid-air
-            const airRatio = Math.min(1, hopY / 0.22)
-            this.applyAdditiveEuler('JNT_L_foreleg01', 0, 0, -0.22 * airRatio)
-            this.applyAdditiveEuler('JNT_R_foreleg01', 0, 0, -0.22 * airRatio)
-            this.applyAdditiveEuler('JNT_L_hindleg01', 0, 0, 0.18 * airRatio)
-            this.applyAdditiveEuler('JNT_R_hindleg01', 0, 0, 0.18 * airRatio)
-            this.applyAdditiveEuler('JNT_head', 0, 0.10 * Math.sin(hopPhase * 0.5), 0.14 * airRatio)
+        let activeCycleFrac = -1
+        if (this.excitedTimer > 0 && this.jumpClock >= jumpStart && this.jumpClock < jumpEnd) {
+            const localT = this.jumpClock - jumpStart
+            const hopCycle = localT / jumpPeriod
+            activeCycleFrac = hopCycle - Math.floor(hopCycle)
+
+            if (excitedWeight > 0.35) {
+                const hopPhase = activeCycleFrac * Math.PI
+                hopY = Math.pow(Math.max(0, Math.sin(hopPhase)), 0.85) * 0.22 * excitedWeight
+                const airRatio = Math.min(1, hopY / 0.22)
+                this.applyAdditiveEuler('JNT_L_foreleg01', 0, 0, -0.22 * airRatio)
+                this.applyAdditiveEuler('JNT_R_foreleg01', 0, 0, -0.22 * airRatio)
+                this.applyAdditiveEuler('JNT_L_hindleg01', 0, 0, 0.18 * airRatio)
+                this.applyAdditiveEuler('JNT_R_hindleg01', 0, 0, 0.18 * airRatio)
+                this.applyAdditiveEuler('JNT_head', 0, 0.08 * Math.sin(hopPhase), 0.14 * airRatio)
+            }
         } else if (excitedWeight > 0.2) {
             this.applyAdditiveEuler('JNT_head', 0, Math.sin(t * 3.2) * 0.10 * excitedWeight, 0.12 * excitedWeight)
         }
@@ -698,18 +713,20 @@ export default class Husky {
         this.applyAdditiveEuler('JNT_L_ear01', 0, 0, earTwitch)
         this.applyAdditiveEuler('JNT_R_ear01', 0, 0, -earTwitch * 0.4)
 
-        // Floating "Ruff!" bubble above head while woken/barking
+        // Floating "Ruff!" bubble pulses strictly 3 times in sync with the 3 jumps & 3 barks
         if (this.barkBubble) {
-            if (this.bubbleTimer > 0) {
-                this.barkBubble.visible = true
-                const elapsed = 3.2 - this.bubbleTimer
-                const alpha = elapsed < 0.15
-                    ? elapsed / 0.15
-                    : this.bubbleTimer < 0.45
-                        ? this.bubbleTimer / 0.45
+            if (this.bubbleTimer > 0 && activeCycleFrac >= 0 && activeCycleFrac < 0.80) {
+                const p = activeCycleFrac / 0.80
+                const alpha = p < 0.15
+                    ? p / 0.15
+                    : p > 0.78
+                        ? (1 - p) / 0.22
                         : 1
+                const popScale = 0.84 + 0.12 * Math.sin(p * Math.PI)
+                this.barkBubble.visible = true
                 this.barkBubble.material.opacity = Math.max(0, Math.min(1, alpha))
-                this.barkBubble.position.y = 1.36 + hopY + Math.sin(t * 6.0) * 0.03
+                this.barkBubble.scale.set(popScale, popScale * 0.5, 1)
+                this.barkBubble.position.y = 1.36 + hopY + 0.04 * Math.sin(p * Math.PI)
             } else {
                 this.barkBubble.visible = false
                 this.barkBubble.material.opacity = 0
